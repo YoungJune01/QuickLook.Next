@@ -11,11 +11,11 @@ namespace QuickLook.Next.ParserHost.IntegrationTests;
 public sealed partial class ParserHostIntegrationTests
 {
     [Theory]
-    [InlineData("xl/worksheets/sheet1.xml", PreviewErrorCodes.ContentLimitExceeded)]
-    [InlineData("xl/sharedStrings.xml", PreviewErrorCodes.ContentLimitExceeded)]
-    [InlineData("malformed", PreviewErrorCodes.ContentFailed)]
-    public async Task Workbook_handle_limit_errors_are_typed_and_release_the_source(
-        string part, string expectedCode)
+    [InlineData("xl/worksheets/sheet1.xml")]
+    [InlineData("xl/sharedStrings.xml")]
+    [InlineData("malformed")]
+    public async Task Workbook_handle_limits_return_partial_preview_or_typed_malformed_error(
+        string part)
     {
         string tempDirectory = Path.Combine(Path.GetTempPath(), "QuickLookNextParserHostTests", Guid.NewGuid().ToString("n"));
         Directory.CreateDirectory(tempDirectory);
@@ -56,13 +56,27 @@ public sealed partial class ParserHostIntegrationTests
                     requestId, hostHandle, pinned.Length, logicalPath, probe), timeout.Token);
             }
 
-            PreviewError error = Assert.IsType<PreviewError>(await channel.ReceiveAsync(timeout.Token));
-            Assert.Equal(requestId, error.RequestId);
-            Assert.Equal(expectedCode, error.Code);
-            Assert.Equal("xlsx", error.Format);
-            Assert.Equal("native-handle", error.Phase);
-            Assert.Equal(PreviewError.StableFailureMessage, error.Message);
+            ControlMessage result = await channel.ReceiveAsync(timeout.Token)
+                ?? throw new InvalidDataException("ParserHost returned no preview result.");
+            if (part == "malformed")
+            {
+                PreviewError error = Assert.IsType<PreviewError>(result);
+                Assert.Equal(requestId, error.RequestId);
+                Assert.Equal(PreviewErrorCodes.ContentFailed, error.Code);
+                Assert.Equal("xlsx", error.Format);
+                Assert.Equal("native-handle", error.Phase);
+                Assert.Equal(PreviewError.StableFailureMessage, error.Message);
+            }
+            else
+            {
+                PreviewReady ready = Assert.IsType<PreviewReady>(result);
+                Assert.Equal(requestId, ready.RequestId);
+                Assert.Equal("office", ready.Kind);
+                Assert.NotNull(ready.OfficeLayout);
+                Assert.True(ready.OfficeLayout.IsContentTruncated);
+            }
             Assert.False(File.Exists(logicalPath));
+            await channel.SendAsync(new PreviewClose(requestId), timeout.Token);
             await WaitUntilAsync(() => TryOverwriteFile(sourcePath, "released"), timeout.Token);
 
             // An unsuccessful preview must not retain authority for image follow-ups.

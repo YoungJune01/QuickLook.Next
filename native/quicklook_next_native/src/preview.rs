@@ -87,7 +87,7 @@ use image_metadata::{
     parse_jpeg_exif_metadata, parse_jpeg_exif_metadata_from_bytes, parse_tiff_exif_metadata,
 };
 pub(crate) use mail::render_mail_reader;
-use office::{render_docx, render_odf, render_pptx, render_xlsx};
+use office::{render_docx, render_odf, render_pptx, render_xls, render_xlsx};
 pub(crate) use package::{
     extract_package_icon_bgra, extract_package_icon_bgra_reader, render_package_reader,
 };
@@ -132,8 +132,8 @@ fn file_size_modified(path: &str) -> (i64, i64) {
 // ── Office preview (OOXML / ODF lightweight extraction) ─────────────────────
 
 const MAX_OFFICE_TEXT_CHARS: usize = 96 * 1024;
-const MAX_OFFICE_INPUT_BYTES: u64 = 128 * 1024 * 1024;
-const MAX_OFFICE_DECOMPRESSED_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_OFFICE_INPUT_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_OFFICE_DECOMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_OFFICE_ZIP_ENTRIES: usize = 8_192;
 const MAX_OFFICE_MEDIA_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_OFFICE_LAYOUT_IMAGES: usize = 18;
@@ -221,7 +221,7 @@ pub fn render_office(path: &str, cancel_cb: Option<extern "C" fn() -> bool>) -> 
 }
 
 pub fn render_office_reader<R: Read + Seek>(
-    reader: R,
+    mut reader: R,
     logical_name: &str,
     source_len: u64,
     modified_unix: i64,
@@ -241,7 +241,7 @@ pub fn render_office_reader<R: Read + Seek>(
 
     if !matches!(
         ext.as_str(),
-        "docx" | "docm" | "xlsx" | "xlsm" | "pptx" | "pptm" | "odt" | "ods" | "odp"
+        "docx" | "docm" | "xls" | "xlsx" | "xlsm" | "pptx" | "pptm" | "odt" | "ods" | "odp"
     ) {
         return Ok(render_info(
             logical_name,
@@ -251,8 +251,12 @@ pub fn render_office_reader<R: Read + Seek>(
         ));
     }
 
-    let mut zip = open_validated_zip(reader, source_len, MAX_OFFICE_ZIP_ENTRIES as u64, cancel_cb)?;
     let mut context = OfficeContext::new(cancel_cb);
+    if ext == "xls" {
+        return render_xls(logical_name, &mut reader, source_len, &mut context)
+            .map_err(office_reader_error);
+    }
+    let mut zip = open_validated_zip(reader, source_len, MAX_OFFICE_ZIP_ENTRIES as u64, cancel_cb)?;
     let rendered = match ext.as_str() {
         "docx" | "docm" => render_docx(logical_name, &mut zip, &mut context),
         "xlsx" | "xlsm" => render_xlsx(logical_name, &mut zip, &mut context),
@@ -589,6 +593,73 @@ fn read_office_zip_text<R: Read + Seek>(
         read_office_zip_bytes_with_policy(context, zip, name, max_size, true)?
             .map(|bytes| String::from_utf8_lossy(&bytes).to_string()),
     )
+}
+
+fn read_office_zip_text_prefix<R: Read + Seek>(
+    context: &mut OfficeContext,
+    zip: &mut ZipArchive<R>,
+    name: &str,
+    max_size: u64,
+) -> OfficeResult<Option<(String, bool)>> {
+    context.check_cancelled()?;
+    if let Ok(mut entry) = zip.by_name(name) {
+        return read_office_prefix_to_end(context, &mut entry, max_size).map(|value| {
+            value.map(|(bytes, truncated)| (String::from_utf8_lossy(&bytes).to_string(), truncated))
+        });
+    }
+
+    for i in 0..zip.len().min(MAX_OFFICE_ZIP_ENTRIES) {
+        context.check_cancelled()?;
+        let mut entry = match zip.by_index(i) {
+            Ok(entry) => entry,
+            Err(_) => return Ok(None),
+        };
+        if !entry
+            .name()
+            .is_ok_and(|entry_name| entry_name.replace('\\', "/").eq_ignore_ascii_case(name))
+        {
+            continue;
+        }
+        return read_office_prefix_to_end(context, &mut entry, max_size).map(|value| {
+            value.map(|(bytes, truncated)| (String::from_utf8_lossy(&bytes).to_string(), truncated))
+        });
+    }
+
+    Ok(None)
+}
+
+fn read_office_prefix_to_end<R: Read>(
+    context: &mut OfficeContext,
+    reader: &mut R,
+    max_size: u64,
+) -> OfficeResult<Option<(Vec<u8>, bool)>> {
+    let limit = usize::try_from(max_size).unwrap_or(usize::MAX);
+    let mut bytes = Vec::with_capacity(limit.min(64 * 1024));
+    let mut buffer = [0u8; 32 * 1024];
+    loop {
+        context.check_cancelled()?;
+        if bytes.len() >= limit {
+            let mut extra = [0u8; 1];
+            return match reader.read(&mut extra) {
+                Ok(0) => Ok(Some((bytes, false))),
+                Ok(read) => {
+                    context.consume(read as u64)?;
+                    Ok(Some((bytes, true)))
+                }
+                Err(_) => Ok(None),
+            };
+        }
+        let max_read = buffer.len().min(limit - bytes.len());
+        let read = match reader.read(&mut buffer[..max_read]) {
+            Ok(read) => read,
+            Err(_) => return Ok(None),
+        };
+        if read == 0 {
+            return Ok(Some((bytes, false)));
+        }
+        context.consume(read as u64)?;
+        bytes.extend_from_slice(&buffer[..read]);
+    }
 }
 
 fn read_office_zip_bytes<R: Read + Seek>(
@@ -983,7 +1054,7 @@ mod tests {
         const {
             assert!(MAX_OFFICE_INPUT_BYTES > MAX_OFFICE_MEDIA_BYTES);
         }
-        assert_eq!(MAX_OFFICE_INPUT_BYTES, 128 * 1024 * 1024);
+        assert_eq!(MAX_OFFICE_INPUT_BYTES, 512 * 1024 * 1024);
     }
 
     #[test]

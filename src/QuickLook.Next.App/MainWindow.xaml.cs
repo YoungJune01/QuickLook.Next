@@ -334,6 +334,7 @@ public sealed partial class MainWindow : Window
             OfficeCoveragePanel,
             OfficeCoverageText,
             OfficeSheetTabs,
+            OfficeCoverageOpenFileButton,
             () => (IsHighContrast, _uiSettings.GetColorValue(UIColorType.Background), _uiSettings.GetColorValue(UIColorType.Foreground)),
             LoadOfficeLayoutImageAsync);
         _rasterPresenter = new RasterPreviewPresenter(PreviewRoot, RasterFallbackImage, ImageZoomText);

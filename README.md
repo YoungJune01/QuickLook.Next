@@ -35,7 +35,7 @@ then enable startup in the new copy if desired. See [portable use](docs/portable
 
 ## Features and controls
 
-- Images and animations, PDF, approximate DOCX/XLSX/PPTX layouts.
+- Images and animations, PDF, approximate DOCX/XLS/XLSX/PPTX layouts.
 - Text, code, Markdown, CSV/TSV, SQLite, archives, packages, and folders.
 - System-supported audio/video, fonts, certificates, executables, mail, and ebooks.
 - Cloud-download consent, cancellation, bounded parsing, and isolated preview hosts.
@@ -45,7 +45,7 @@ then enable startup in the new copy if desired. See [portable use](docs/portable
 This edition includes desktop/Explorer selection fixes, workbook row height and
 sheet controls, blank/merged cell preservation, multiple preview windows,
 DOCX text/image order, GBK tables, and portable startup support.
-Excel previews retain at most 48 rows, 32 columns, and six sheets. Office
+Excel previews retain at most 48 rows, 32 columns, and six sheets; larger workbooks show the available prefix with an Open File action. Office
 previews do not execute macros or recalculate formulas. Complex Office layouts
 are approximate. Some image/media formats require optional Windows codecs.
 

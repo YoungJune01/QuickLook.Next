@@ -34,6 +34,7 @@ internal sealed class OfficePreviewPresenter
     private readonly Border _coveragePanel;
     private readonly TextBlock _coverageText;
     private readonly ListView _sheetTabs;
+    private readonly Button _coverageOpenFileButton;
     private readonly Func<(bool Enabled, Windows.UI.Color Background, Windows.UI.Color Foreground)> _getHighContrast;
     private readonly Func<string, string, int, int, CancellationToken, Task<NativeRasterImage?>>? _loadOfficeImage;
     private readonly List<PageSlot> _pageSlots = [];
@@ -50,6 +51,7 @@ internal sealed class OfficePreviewPresenter
         Border coveragePanel,
         TextBlock coverageText,
         ListView sheetTabs,
+        Button coverageOpenFileButton,
         Func<(bool Enabled, Windows.UI.Color Background, Windows.UI.Color Foreground)> getHighContrast,
         Func<string, string, int, int, CancellationToken, Task<NativeRasterImage?>>? loadOfficeImage = null)
     {
@@ -58,6 +60,7 @@ internal sealed class OfficePreviewPresenter
         _coveragePanel = coveragePanel;
         _coverageText = coverageText;
         _sheetTabs = sheetTabs;
+        _coverageOpenFileButton = coverageOpenFileButton;
         _sheetTabs.SelectionChanged += (_, _) => SelectSheet(_sheetTabs.SelectedIndex);
         _getHighContrast = getHighContrast;
         _loadOfficeImage = loadOfficeImage;
@@ -77,7 +80,8 @@ internal sealed class OfficePreviewPresenter
             layout.RepresentedPageCount,
             layout.TotalPageCount,
             layout.PageLimit,
-            MaxPresentedPages);
+            MaxPresentedPages,
+            layout.IsContentTruncated);
         ShowCoverage(layout.LayoutKind, coverage);
 
         _pagesPanel.Children.Clear();
@@ -189,10 +193,13 @@ internal sealed class OfficePreviewPresenter
             coverage.RepresentedPages,
             coverage.TotalPages,
             coverage.PageLimit);
+        if (coverage.IsContentTruncated && layoutKind.Equals("workbook", StringComparison.OrdinalIgnoreCase))
+            message = UiStrings.OfficeWorkbookContentTruncatedMessage;
         _coverageText.Text = message;
         AutomationProperties.SetName(_coverageText, message);
         AutomationProperties.SetHelpText(_coveragePanel, message);
         _coveragePanel.Visibility = Visibility.Visible;
+        _coverageOpenFileButton.Visibility = coverage.IsPartial ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void HideCoverage()
@@ -200,6 +207,7 @@ internal sealed class OfficePreviewPresenter
         _coverageText.Text = "";
         AutomationProperties.SetName(_coverageText, "");
         AutomationProperties.SetHelpText(_coveragePanel, "");
+        _coverageOpenFileButton.Visibility = Visibility.Collapsed;
         _coveragePanel.Visibility = Visibility.Collapsed;
     }
 
