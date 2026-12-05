@@ -9,7 +9,7 @@ is preserved at local commit `54302d0`; it is not a second active roadmap.
 
 - [x] Desktop selection and the active Explorer tab: owner accepted.
 - [x] Excel row height and fixed sheet selector: owner accepted.
-- [x] Oversized workbook errors with Open File action: owner accepted.
+- [x] Oversized workbooks keep a bounded partial preview with an Open File action: owner accepted.
 - [x] Blank worksheet cells and merged regions: owner accepted.
 - [ ] Complete repeated-input, empty-selection, cancellation, error-to-content,
   sheet-switching, theme, and accessibility combinations in the

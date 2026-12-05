@@ -91,22 +91,30 @@ fn actual_stream_overflow_and_cancellation_are_typed_failures() {
 }
 
 #[test]
-fn oversized_workbook_parts_propagate_limit_instead_of_empty_cells() {
+fn oversized_optional_workbook_parts_return_partial_preview() {
     // Real entry caps: the compressed XLSX is tiny while its XML exceeds the cap.
     for (part, limit) in [
         ("xl/worksheets/sheet1.xml", 16 * 1024 * 1024),
         ("xl/sharedStrings.xml", 16 * 1024 * 1024),
         ("xl/styles.xml", 4 * 1024 * 1024),
-        ("xl/workbook.xml", 2 * 1024 * 1024),
     ] {
         let oversized = vec![b' '; limit + 1];
         let bytes = archive(&[(part, &oversized)]);
         assert!(bytes.len() < 64 * 1024);
-        assert!(
-            matches!(render(bytes), Err(ReaderPreviewError::LimitExceeded)),
-            "{part}"
-        );
+        let json = render(bytes).unwrap_or_else(|error| panic!("{part}: {error:?}"));
+        let model: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(model["officeLayout"]["isContentTruncated"], true, "{part}");
     }
+}
+
+#[test]
+fn oversized_required_workbook_metadata_still_fails_closed() {
+    let oversized = vec![b' '; 2 * 1024 * 1024 + 1];
+    let bytes = archive(&[("xl/workbook.xml", &oversized)]);
+    assert!(matches!(
+        render(bytes),
+        Err(ReaderPreviewError::LimitExceeded)
+    ));
 }
 
 #[test]

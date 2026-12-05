@@ -30,6 +30,8 @@ pub(super) struct OfficeLayoutDto {
     pub(super) represented_page_count: usize,
     pub(super) total_page_count: usize,
     pub(super) page_limit: usize,
+    #[serde(skip_serializing_if = "is_false")]
+    pub(super) is_content_truncated: bool,
     pub(super) pages: Vec<OfficePageDto>,
 }
 

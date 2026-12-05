@@ -658,10 +658,10 @@ Require-Pattern $nativeArchive 'MAX_ARCHIVE_HANDLE_INPUT_BYTES:\s*u64\s*=\s*16\s
     "Seek-only archive HANDLE inputs must remain capped at 16 TiB."
 Require-Pattern $nativePreview 'MAX_EBOOK_HANDLE_INPUT_BYTES:\s*u64\s*=\s*256\s*\*\s*1024\s*\*\s*1024' `
     "Ebook HANDLE inputs must remain capped at 256 MiB."
-Require-Pattern $nativePreview 'MAX_OFFICE_INPUT_BYTES:\s*u64\s*=\s*128\s*\*\s*1024\s*\*\s*1024' `
-    "Office HANDLE inputs must remain capped at 128 MiB."
-Require-TextPattern $nativeOfficeText 'MAX_OFFICE_DECOMPRESSED_BYTES:\s*u64\s*=\s*64\s*\*\s*1024\s*\*\s*1024[\s\S]*MAX_OFFICE_ZIP_ENTRIES:\s*usize\s*=\s*8_192' `
-    "Office parts must retain their shared 64 MiB decompression and 8192-entry ZIP budgets."
+Require-Pattern $nativePreview 'MAX_OFFICE_INPUT_BYTES:\s*u64\s*=\s*512\s*\*\s*1024\s*\*\s*1024' `
+    "Office HANDLE inputs must remain capped at 512 MiB while parsing only bounded prefixes."
+Require-TextPattern $nativeOfficeText 'MAX_OFFICE_DECOMPRESSED_BYTES:\s*u64\s*=\s*256\s*\*\s*1024\s*\*\s*1024[\s\S]*MAX_OFFICE_ZIP_ENTRIES:\s*usize\s*=\s*8_192' `
+    "Office parts must retain their shared 256 MiB aggregate decompression and 8192-entry ZIP budgets."
 Require-TextPattern $nativeOfficeText 'MAX_OFFICE_TEXT_CHARS:\s*usize\s*=\s*96\s*\*\s*1024[\s\S]*MAX_OFFICE_MEDIA_BYTES:\s*u64\s*=\s*16\s*\*\s*1024\s*\*\s*1024[\s\S]*MAX_OFFICE_LAYOUT_IMAGES:\s*usize\s*=\s*18' `
     "Office output must retain its 96 KiB text, 16 MiB media, and 18-image budgets."
 Require-TextPattern $nativeOfficeText 'const MAX_OFFICE_SLIDES:\s*usize\s*=\s*30[\s\S]*const MAX_PPT_SLIDE_TITLE_CHARS:\s*usize\s*=\s*160' `

@@ -485,6 +485,9 @@
   <data name="OfficeSheetCoverageFormat" xml:space="preserve"><value>可预览 {1:N0} 个工作表中的 {0:N0} 个，点击底部标签切换（预览上限 {2:N0} 个）。</value></data>
   <data name="OfficeSheetTabs.AutomationProperties.Name" xml:space="preserve"><value>工作表切换</value></data>
   <data name="OfficePageCoverageFormat" xml:space="preserve"><value>正在显示 {1:N0} 个近似页面中的 {0:N0} 个（预览上限 {2:N0} 个）。</value></data>
+  <data name="OfficeWorkbookContentTruncatedMessage" xml:space="preserve"><value>此工作簿内容较大，仅显示可用工作表中前 48 行、32 列的内容。请点击“打开文件”查看完整内容。</value></data>
+  <data name="OfficeCoverageOpenFileButtonText.Text" xml:space="preserve"><value>打开文件</value></data>
+  <data name="OfficeCoverageOpenFileButton.AutomationProperties.Name" xml:space="preserve"><value>使用关联应用打开完整文件</value></data>
   <data name="CopyDiagnostics" xml:space="preserve"><value>复制诊断信息</value></data>
   <data name="DiagnosticsCopied" xml:space="preserve"><value>诊断信息已复制。</value></data>
   <data name="PreviewContentLimitExceededTitle" xml:space="preserve"><value>文件过大，无法预览</value></data>

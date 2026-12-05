@@ -732,16 +732,33 @@
                     VerticalAlignment="Top"
                     Margin="26,12,26,0"
                     Padding="12,8"
-                    IsHitTestVisible="False"
+                    IsHitTestVisible="True"
                     Background="{ThemeResource PreviewFloatingSurfaceBrush}"
                     BorderBrush="{ThemeResource PreviewSurfaceBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="8">
-                <TextBlock x:Name="OfficeCoverageText"
-                           MaxWidth="460"
-                           TextWrapping="Wrap"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           AutomationProperties.LiveSetting="Polite" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock x:Name="OfficeCoverageText"
+                               MaxWidth="460"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <Button x:Name="OfficeCoverageOpenFileButton"
+                            x:Uid="OfficeCoverageOpenFileButton"
+                            Visibility="Collapsed"
+                            Height="30"
+                            Padding="10,0"
+                            CornerRadius="5"
+                            Background="{ThemeResource PreviewHeroSurfaceBrush}"
+                            BorderBrush="{ThemeResource PreviewSurfaceBorderBrush}"
+                            BorderThickness="1"
+                            Click="OnOpenPreviewFileClick">
+                        <TextBlock x:Uid="OfficeCoverageOpenFileButtonText"
+                                   Text="打开文件"
+                                   FontSize="12" />
+                    </Button>
+                </StackPanel>
             </Border>
             <MediaPlayerElement x:Name="MediaPreviewElement"
                                 x:Uid="MediaPreviewElement"

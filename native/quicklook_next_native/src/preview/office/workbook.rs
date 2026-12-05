@@ -5,8 +5,10 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 use zip::ZipArchive;
 
+mod biff;
 mod cells;
 mod metadata;
+pub(in crate::preview) use biff::render_xls;
 use cells::parse_worksheet_layout_cells;
 use metadata::workbook_sheets;
 
@@ -16,9 +18,9 @@ mod tests;
 use super::super::{
     attr_bool, attr_f64, attr_value, file_name, local_xml_name, normalize_hex_color,
     normalize_zip_target, office_preview_json_with_layout, read_office_zip_text,
-    truncate_preview_text, xml_general_ref, xml_unescape_bytes, OfficeCellDto, OfficeContext,
-    OfficeLayoutDto, OfficeLayoutItemDto, OfficePageDto, OfficeResult, MAX_OFFICE_LAYOUT_IMAGES,
-    OFFICE_EMUS_PER_DIP,
+    read_office_zip_text_prefix, truncate_preview_text, xml_general_ref, xml_unescape_bytes,
+    OfficeCellDto, OfficeContext, OfficeLayoutDto, OfficeLayoutItemDto, OfficePageDto,
+    OfficeResult, MAX_OFFICE_LAYOUT_IMAGES, OFFICE_EMUS_PER_DIP,
 };
 use super::count_numbered_parts;
 use super::image::{append_office_media_summary, office_media_entries};
@@ -40,18 +42,26 @@ pub(in crate::preview) fn render_xlsx<R: Read + Seek>(
 ) -> OfficeResult<String> {
     let filename = file_name(path);
     let media_entries = office_media_entries(context, zip, &["xl/media/"])?;
-    let shared_strings =
-        read_office_zip_text(context, zip, "xl/sharedStrings.xml", 16 * 1024 * 1024)?
-            .map(|xml| parse_shared_strings(context, &xml))
-            .transpose()?
-            .unwrap_or_default();
+    let (shared_strings, shared_strings_truncated) = match read_office_zip_text_prefix(
+        context,
+        zip,
+        "xl/sharedStrings.xml",
+        16 * 1024 * 1024,
+    )? {
+        Some((xml, truncated)) => (parse_shared_strings(context, &xml)?, truncated),
+        None => (Vec::new(), false),
+    };
 
     let mut sections = Vec::new();
+    let mut text_content_truncated = shared_strings_truncated;
     let (sheets, _) = workbook_sheets(context, zip)?;
     for sheet in &sheets {
-        let Some(xml) = read_office_zip_text(context, zip, &sheet.part, 16 * 1024 * 1024)? else {
+        let Some((xml, truncated)) =
+            read_office_zip_text_prefix(context, zip, &sheet.part, 16 * 1024 * 1024)?
+        else {
             continue;
         };
+        text_content_truncated |= truncated;
         let rows = parse_worksheet_rows(context, &xml, &shared_strings)?;
         if rows.is_empty() {
             continue;
@@ -64,7 +74,12 @@ pub(in crate::preview) fn render_xlsx<R: Read + Seek>(
     }
 
     let body = if sections.is_empty() {
-        "Status: no extractable worksheet cells".to_string()
+        if text_content_truncated {
+            "Status: preview truncated before worksheet cells could be extracted; open the file for all content."
+                .to_string()
+        } else {
+            "Status: no extractable worksheet cells".to_string()
+        }
     } else {
         sections.join("\n\n")
     };
@@ -72,7 +87,36 @@ pub(in crate::preview) fn render_xlsx<R: Read + Seek>(
     append_office_media_summary(&mut text, &media_entries);
     text.push('\n');
     text.push_str(&truncate_preview_text(&body));
-    let layout = build_xlsx_layout(context, zip, &shared_strings)?;
+    let mut layout = build_xlsx_layout(context, zip, &shared_strings)?;
+    if text_content_truncated {
+        if let Some(layout) = layout.as_mut() {
+            layout.is_content_truncated = true;
+        } else {
+            layout = Some(OfficeLayoutDto {
+                layout_kind: "workbook".to_string(),
+                width: 480.0,
+                height: 260.0,
+                represented_page_count: 1,
+                total_page_count: 1,
+                page_limit: MAX_OFFICE_SHEETS,
+                is_content_truncated: true,
+                pages: vec![OfficePageDto {
+                    title: sheets
+                        .first()
+                        .map(|sheet| sheet.title.clone())
+                        .unwrap_or_else(|| "Workbook".to_string()),
+                    index: 1,
+                    width: 480.0,
+                    height: 260.0,
+                    background_color: None,
+                    freeze_rows: None,
+                    freeze_columns: None,
+                    cells: Vec::new(),
+                    items: Vec::new(),
+                }],
+            });
+        }
+    }
     Ok(office_preview_json_with_layout(
         path,
         "Excel workbook",
@@ -91,15 +135,22 @@ fn build_xlsx_layout<R: Read + Seek>(
     let (sheets, total_page_count) = workbook_sheets(context, zip)?;
     let mut pages = Vec::new();
     let mut image_budget = MAX_OFFICE_LAYOUT_IMAGES;
-    let styles = read_office_zip_text(context, zip, "xl/styles.xml", 4 * 1024 * 1024)?
-        .map(|xml| parse_xlsx_styles(context, &xml))
-        .transpose()?
-        .unwrap_or_default();
+    let mut content_truncated = false;
+    let styles = match read_office_zip_text_prefix(context, zip, "xl/styles.xml", 4 * 1024 * 1024)?
+    {
+        Some((xml, truncated)) => {
+            content_truncated |= truncated;
+            parse_xlsx_styles(context, &xml)?
+        }
+        None => Vec::new(),
+    };
     for (sheet_index, sheet) in sheets.iter().enumerate() {
-        let Some(sheet_xml) = read_office_zip_text(context, zip, &sheet.part, 16 * 1024 * 1024)?
+        let Some((sheet_xml, sheet_truncated)) =
+            read_office_zip_text_prefix(context, zip, &sheet.part, 16 * 1024 * 1024)?
         else {
             continue;
         };
+        content_truncated |= sheet_truncated;
 
         let metrics = parse_xlsx_sheet_metrics(context, &sheet_xml)?;
         let merge_regions = parse_xlsx_merge_regions(context, &sheet_xml)?;
@@ -112,14 +163,21 @@ fn build_xlsx_layout<R: Read + Seek>(
             &merge_regions,
             &styles,
         )?;
-        let mut items = parse_xlsx_sheet_images(
+        let mut items = match parse_xlsx_sheet_images(
             context,
             zip,
             &sheet.part,
             &sheet_xml,
             &metrics,
             &mut image_budget,
-        )?;
+        ) {
+            Ok(items) => items,
+            Err(crate::preview::OfficeReadError::BudgetExhausted) => {
+                content_truncated = true;
+                Vec::new()
+            }
+            Err(error) => return Err(error),
+        };
         let (width, height) = xlsx_page_size(&cells, &items);
         cells.sort_by_key(|cell| (cell.row, cell.column));
         items.sort_by(|a, b| a.y.partial_cmp(&b.y).unwrap_or(std::cmp::Ordering::Equal));
@@ -136,6 +194,22 @@ fn build_xlsx_layout<R: Read + Seek>(
         });
     }
 
+    if pages.is_empty() && content_truncated {
+        pages.push(OfficePageDto {
+            title: sheets
+                .first()
+                .map(|sheet| sheet.title.clone())
+                .unwrap_or_else(|| "Workbook".to_string()),
+            index: 1,
+            width: 480.0,
+            height: 260.0,
+            background_color: None,
+            freeze_rows: None,
+            freeze_columns: None,
+            cells: Vec::new(),
+            items: Vec::new(),
+        });
+    }
     if pages.is_empty() {
         return Ok(None);
     }
@@ -150,6 +224,7 @@ fn build_xlsx_layout<R: Read + Seek>(
         represented_page_count,
         total_page_count: total_page_count.max(represented_page_count),
         page_limit: MAX_OFFICE_SHEETS,
+        is_content_truncated: content_truncated,
         pages,
     }))
 }

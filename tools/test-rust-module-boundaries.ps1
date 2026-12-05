@@ -1959,13 +1959,13 @@ if ($failures.Count -eq 0) {
         $officeText -notmatch '(?m)^mod workbook;\s*$' -or
         $officeText -notmatch '(?m)^pub\(super\) use document::\{render_docx, render_odf\};\s*$' -or
         $officeText -notmatch '(?m)^pub\(super\) use presentation::render_pptx;\s*$' -or
-        $officeText -notmatch '(?m)^pub\(super\) use workbook::render_xlsx;\s*$' -or
+        $officeText -notmatch '(?m)^pub\(super\) use workbook::\{render_xls, render_xlsx\};\s*$' -or
         $officeText -match '(?m)^pub\(super\) use presentation::\{') {
         $failures.Add(
             "Office composition must expose only narrow document, image, layout, presentation, and workbook module boundaries.")
     }
 
-    if ($previewText -notmatch '(?m)^use office::\{render_docx, render_odf, render_pptx, render_xlsx\};\s*$' -or
+    if ($previewText -notmatch '(?m)^use office::\{render_docx, render_odf, render_pptx, render_xls, render_xlsx\};\s*$' -or
         [regex]::Matches(
             $previewText,
             '"docx"\s*\|\s*"docm"\s*=>\s*render_docx\('
@@ -1977,6 +1977,10 @@ if ($failures.Count -eq 0) {
         [regex]::Matches(
             $previewText,
             '"pptx"\s*\|\s*"pptm"\s*=>\s*render_pptx\('
+        ).Count -ne 1 -or
+        [regex]::Matches(
+            $previewText,
+            'if\s+ext\s*==\s*"xls"\s*\{\s*return\s+render_xls\('
         ).Count -ne 1 -or
         [regex]::Matches(
             $previewText,
@@ -2274,9 +2278,10 @@ if ($failures.Count -eq 0) {
     $officeWorkbookExports = [regex]::Matches(
         $officeWorkbookText,
         '(?m)^pub(?:\([^)]+\))?\s+')
-    if ($officeWorkbookExports.Count -ne 1 -or
-        $officeWorkbookText -notmatch '(?m)^pub\(in crate::preview\) fn render_xlsx(?:<[^>]+>)?\(') {
-        $failures.Add("The workbook module must expose only its narrow renderer to office/mod.rs.")
+    if ($officeWorkbookExports.Count -ne 2 -or
+        $officeWorkbookText -notmatch '(?m)^pub\(in crate::preview\) fn render_xlsx(?:<[^>]+>)?\(' -or
+        $officeWorkbookText -notmatch '(?m)^pub\(in crate::preview\) use biff::render_xls;\s*$') {
+        $failures.Add("The workbook module must expose only its narrow XLS/XLSX renderers to office/mod.rs.")
     }
 
     $officeLayoutExports = [regex]::Matches(
