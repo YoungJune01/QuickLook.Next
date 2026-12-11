@@ -7,6 +7,8 @@ internal enum PreviewNavigationSource
     ExplorerOpen,
     ExplorerSwitch,
     WindowNavigation,
+    ExternalOpen,
+    ExternalSwitch,
 }
 
 internal readonly record struct PreviewSessionSnapshot(int Generation, CancellationToken Token, string Path, PreviewNavigationSource Source);
@@ -29,6 +31,7 @@ internal sealed class PreviewSession
     public string? CurrentRequestId { get; private set; }
     public string? ExplorerAnchorPath { get; private set; }
     public PreviewNavigationSource Source { get; private set; } = PreviewNavigationSource.ExplorerOpen;
+    public bool IsExternalOwned { get; private set; }
     public string? ActivePath => PendingPath ?? CurrentPath;
     public PreviewErrorContext? ErrorContext => _errorContext;
     public string? ErrorActionPath
@@ -46,8 +49,12 @@ internal sealed class PreviewSession
         PendingPath = path;
         _errorContext = null;
         Source = source;
+        if (source != PreviewNavigationSource.WindowNavigation)
+            IsExternalOwned = source is PreviewNavigationSource.ExternalOpen or PreviewNavigationSource.ExternalSwitch;
         if (source is PreviewNavigationSource.ExplorerOpen or PreviewNavigationSource.ExplorerSwitch)
             ExplorerAnchorPath = path;
+        else if (IsExternalOwned)
+            ExplorerAnchorPath = null;
 
         return new PreviewSessionSnapshot(Generation, Token, path, source);
     }
@@ -74,6 +81,7 @@ internal sealed class PreviewSession
         PendingPath = null;
         CurrentRequestId = null;
         ExplorerAnchorPath = null;
+        IsExternalOwned = false;
         _errorContext = null;
     }
 
@@ -136,7 +144,7 @@ internal sealed class PreviewSession
 
     public bool ShouldAcceptExplorerSwitch(string path, bool previewVisible)
     {
-        if (!previewVisible)
+        if (!previewVisible || IsExternalOwned)
             return false;
         if (IsCurrentPath(path))
             return false;
@@ -150,6 +158,7 @@ internal sealed class PreviewSession
     /// Whether the preview window may activate (take window-level keyboard focus). The initial
     /// Explorer-open session is activated so Space gives the preview immediate keyboard ownership;
     /// later Explorer switches remain non-activating so the shell can continue selection follow-up.
+    /// External open and switch remain passive so the sending file manager keeps keyboard ownership.
     /// </summary>
     public bool ShouldActivateWindow(bool contentNeedsFocus)
         => Source == PreviewNavigationSource.ExplorerOpen
@@ -158,7 +167,7 @@ internal sealed class PreviewSession
     /// <summary>
     /// Whether preview content may move element-level keyboard focus (error buttons, text content).
     /// Initial Explorer-open and in-window navigation sessions may move element-level focus. Explorer
-    /// switches keep the shell focused so the next selection event can be consumed by the hook.
+    /// switches and external requests keep the sending file manager focused.
     /// </summary>
     public bool ShouldFocusContent()
         => Source is PreviewNavigationSource.ExplorerOpen or PreviewNavigationSource.WindowNavigation;

@@ -148,7 +148,7 @@
   <data name="PreviewUnpin" xml:space="preserve"><value>取消固定此預覽</value></data>
   <data name="PreviewAlwaysOnTop" xml:space="preserve"><value>將此視窗置頂</value></data>
   <data name="PreviewDisableAlwaysOnTop" xml:space="preserve"><value>取消此視窗置頂</value></data>
-  <data name="PreviewWindowLimitMessage" xml:space="preserve"><value>三個預覽視窗均已固定。請先關閉一個視窗或取消固定，再預覽其他檔案。</value></data>
+  <data name="PreviewWindowLimitMessage" xml:space="preserve"><value>三個預覽視窗均已使用。請先關閉一個預覽視窗，再預覽其他檔案。</value></data>
   <data name="SettingsCloseOnFocusLoss" xml:space="preserve">
     <value>焦點移開時關閉預覽</value>
   </data>

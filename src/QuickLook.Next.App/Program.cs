@@ -255,7 +255,7 @@ public static class Program
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             System.Threading.SynchronizationContext.SetSynchronizationContext(context);
-            new App();
+            new App(externalPreviewLaunch: args is ["--external-preview"]);
         });
     }
 

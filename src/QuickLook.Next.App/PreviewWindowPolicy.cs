@@ -21,6 +21,10 @@ internal static class PreviewWindowPolicy
     public static bool ShouldCloseFromSpace(bool previewActive, bool modalDialogOpen, bool ownsForeground)
         => previewActive && !modalDialogOpen && ownsForeground;
 
+    // A passive external preview has not lost focus until it was actually activated.
+    public static bool ShouldQueueDeactivationClose(bool activated, bool externalSession, bool wasActivated)
+        => !activated && (!externalSession || wasActivated);
+
     public static bool ShouldCloseAfterDeactivation(
         bool closeOnFocusLoss,
         bool previewVisible,

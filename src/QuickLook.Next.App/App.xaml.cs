@@ -7,8 +7,13 @@ public partial class App : Application
 {
     private PreviewWindowManager? _windows;
 
-    public App()
+    private readonly bool _externalPreviewLaunch;
+
+    public App() : this(externalPreviewLaunch: false) { }
+
+    internal App(bool externalPreviewLaunch)
     {
+        _externalPreviewLaunch = externalPreviewLaunch;
         DiagLog.Init(System.IO.Path.Combine(AppContext.BaseDirectory, "app.log"));
         AppSettings.ApplyLanguage();
         UnhandledException += (_, e) => DiagLog.Write("App", "xaml unhandled: " + e.Exception);
@@ -25,7 +30,8 @@ public partial class App : Application
             _windows = new PreviewWindowManager();
             await _windows.Owner.StartBackgroundAsync();
             AppStartupTiming.Mark("background-ready");
-            if (FirstRunExperience.ShouldShow)
+            _windows.StartExternalServer();
+            if (!_externalPreviewLaunch && FirstRunExperience.ShouldShow)
                 WelcomeWindow.Show(
                     () => System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "QuickLookNext.ico"),
                     markFirstRun: true);

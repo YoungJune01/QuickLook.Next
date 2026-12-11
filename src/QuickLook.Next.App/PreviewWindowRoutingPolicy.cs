@@ -1,6 +1,9 @@
 namespace QuickLook.Next.App;
 
-internal readonly record struct PreviewWindowSlot(bool Active, bool Pinned, bool Foreground, string? Path, long ActivationOrder);
+internal readonly record struct PreviewWindowSlot(bool Active, bool Pinned, bool Foreground, string? Path, long ActivationOrder, bool External = false);
+
+internal enum ExternalPreviewOperation { Ignore, Open, Switch, Close }
+internal readonly record struct ExternalPreviewRoute(int Target, ExternalPreviewOperation Operation);
 
 internal sealed class PreviewInputEpoch
 {
@@ -32,11 +35,11 @@ internal static class PreviewWindowRoutingPolicy
     public static int SelectOpen(IReadOnlyList<PreviewWindowSlot> slots, string path)
     {
         // Explorer Space must never toggle or reactivate an unfocused ordinary preview.
-        int reusable = SelectTarget(slots, allowForegroundPinned: false);
+        int reusable = SelectTarget(slots, allowForegroundPinned: false, explorerOnly: true);
         if (reusable >= 0)
             return string.Equals(slots[reusable].Path, path, StringComparison.OrdinalIgnoreCase) ? Ignore : reusable;
         for (int i = 0; i < slots.Count; i++)
-            if (slots[i].Active && string.Equals(slots[i].Path, path, StringComparison.OrdinalIgnoreCase))
+            if (slots[i].Active && !slots[i].External && string.Equals(slots[i].Path, path, StringComparison.OrdinalIgnoreCase))
                 return i;
         for (int i = 0; i < slots.Count; i++)
             if (!slots[i].Active)
@@ -44,13 +47,13 @@ internal static class PreviewWindowRoutingPolicy
         return slots.Count < MaximumWindows ? Create : AtCapacity;
     }
 
-    public static int SelectTarget(IReadOnlyList<PreviewWindowSlot> slots, bool allowForegroundPinned)
+    public static int SelectTarget(IReadOnlyList<PreviewWindowSlot> slots, bool allowForegroundPinned, bool explorerOnly = false)
     {
         int target = Ignore;
         for (int i = 0; i < slots.Count; i++)
         {
             PreviewWindowSlot slot = slots[i];
-            if (!slot.Active)
+            if (!slot.Active || explorerOnly && slot.External)
                 continue;
             if (slot.Foreground && (allowForegroundPinned || !slot.Pinned))
                 return i;
@@ -59,4 +62,34 @@ internal static class PreviewWindowRoutingPolicy
         }
         return target;
     }
+
+    public static ExternalPreviewRoute SelectExternal(IReadOnlyList<PreviewWindowSlot> slots, ExternalPreviewRequest request)
+    {
+        int target = Ignore;
+        int samePath = Ignore;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            PreviewWindowSlot slot = slots[i];
+            if (!slot.Active || slot.Pinned || !slot.External)
+                continue;
+            if (target < 0 || IsPreferred(slot, slots[target]))
+                target = i;
+            if (string.Equals(slot.Path, request.Path, StringComparison.OrdinalIgnoreCase)
+                && (samePath < 0 || IsPreferred(slot, slots[samePath])))
+                samePath = i;
+        }
+        if (request.Action == ExternalPreviewAction.Toggle && samePath >= 0)
+            return new(samePath, ExternalPreviewOperation.Close);
+        if (target >= 0)
+            return new(target, target == samePath ? ExternalPreviewOperation.Ignore : ExternalPreviewOperation.Switch);
+        if (request.Action == ExternalPreviewAction.Switch)
+            return new(Ignore, ExternalPreviewOperation.Ignore);
+        for (int i = 0; i < slots.Count; i++)
+            if (!slots[i].Active)
+                return new(i, ExternalPreviewOperation.Open);
+        return new(slots.Count < MaximumWindows ? Create : AtCapacity, ExternalPreviewOperation.Open);
+    }
+
+    private static bool IsPreferred(PreviewWindowSlot candidate, PreviewWindowSlot current)
+        => candidate.Foreground != current.Foreground ? candidate.Foreground : candidate.ActivationOrder > current.ActivationOrder;
 }

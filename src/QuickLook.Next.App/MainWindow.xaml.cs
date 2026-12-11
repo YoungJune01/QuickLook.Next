@@ -53,7 +53,7 @@ public sealed partial class MainWindow : Window
     internal bool HasSettingsWindow => _settingsWindow is not null;
     internal PreviewWindowSlot RoutingSlot => new(
         IsPreviewActiveForClose(), _isPinned, _windowController.IsForeground,
-        _previewSession.PendingPath ?? _previewSession.CurrentPath, ActivationOrder);
+        _previewSession.ActivePath, ActivationOrder, _previewSession.IsExternalOwned);
     private readonly NativeThumbnailScheduler _thumbnailScheduler;
     private readonly FolderListingCache _folderListingCache;
     private readonly PreviewWindowController _windowController;
@@ -631,6 +631,27 @@ public sealed partial class MainWindow : Window
             CancelSwitchDebounce();
             _ = HandleNativeIntentSafelyAsync(intent, receivedAt);
         }
+    }
+
+    internal async Task ReceiveExternalRequestAsync(ExternalPreviewRequest request, ExternalPreviewOperation operation, long receivedAt)
+    {
+        if (_lifetimeCts.IsCancellationRequested || _isPinned)
+            return;
+        if (operation == ExternalPreviewOperation.Open ? IsPreviewActiveForClose()
+            : !IsPreviewActiveForClose() || !_previewSession.IsExternalOwned)
+            return;
+        CancelSwitchDebounce();
+        try
+        {
+            if (operation == ExternalPreviewOperation.Close)
+                await ClosePreviewImmediatelyAsync();
+            else if (operation is ExternalPreviewOperation.Open or ExternalPreviewOperation.Switch)
+                await PreviewPathAsync(request.Path,
+                    operation == ExternalPreviewOperation.Open ? PreviewNavigationSource.ExternalOpen : PreviewNavigationSource.ExternalSwitch,
+                    receivedAt: receivedAt);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { DiagLog.Write("App", "external preview routing failed: " + ex.GetType().Name); }
     }
 
     private void DebounceSwitchIntent(NativeIntent intent, long receivedAt)
@@ -4548,11 +4569,13 @@ public sealed partial class MainWindow : Window
 
     private void OnPreviewWindowActivated(object sender, WindowActivatedEventArgs args)
     {
+        bool wasActivated = _previewWindowActivated;
         _previewWindowActivated = args.WindowActivationState != WindowActivationState.Deactivated;
         if (_previewWindowActivated)
             _windows.Activated(this);
         DiagLog.Write("App", $"window activation state={args.WindowActivationState}; visible={_previewVisible}; revealPending={_previewRevealPending}; gen={_previewSession.Generation}");
-        if (_previewWindowActivated || _focusLossCloseQueued)
+        if (_focusLossCloseQueued || !PreviewWindowPolicy.ShouldQueueDeactivationClose(
+            _previewWindowActivated, _previewSession.IsExternalOwned, wasActivated))
             return;
 
         _focusLossCloseQueued = true;
@@ -4595,6 +4618,7 @@ public sealed partial class MainWindow : Window
         ExitFullscreen();
         _windowController.ReleaseTopmost();
         _previewVisible = false;
+        _previewWindowActivated = false;
         _windowOptions.Reset();
         PreviewWindowLimitInfoBar.IsOpen = false;
         PinPreviewButton.IsChecked = false;
