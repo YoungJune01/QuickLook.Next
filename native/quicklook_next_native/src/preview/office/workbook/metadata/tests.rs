@@ -93,3 +93,29 @@ fn malformed_workbook_metadata_does_not_choose_a_numbered_fallback() {
         .unwrap()
         .is_none());
 }
+
+#[test]
+fn oversized_xlsx_worksheet_xml_returns_the_available_prefix() {
+    let mut sheet_xml = Vec::from(
+        br#"<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Prefix row</t></is></c></row></sheetData>"#
+            .as_slice(),
+    );
+    sheet_xml.resize(16 * 1024 * 1024 + 1, b' ');
+    sheet_xml.extend_from_slice(b"</worksheet>");
+    let bytes = test_zip_bytes(&[
+        ("xl/workbook.xml", br#"<workbook xmlns:r="r"><sheets><sheet name="Large" r:id="r1"/></sheets></workbook>"#),
+        ("xl/_rels/workbook.xml.rels", br#"<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>"#),
+        ("xl/worksheets/sheet1.xml", sheet_xml.as_slice()),
+    ]);
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let layout = build_xlsx_layout(&mut test_office_context(), &mut zip, &[])
+        .unwrap()
+        .expect("partial layout");
+
+    assert!(layout.is_content_truncated);
+    assert_eq!(layout.pages[0].title, "Large");
+    assert!(layout.pages[0]
+        .cells
+        .iter()
+        .any(|cell| cell.text == "Prefix row"));
+}

@@ -1,10 +1,11 @@
-# QuickLook Next
+# QuickLook Next · YoungJune01 维护版
 
 [English](README.md) · [下载](https://github.com/YoungJune01/QuickLook.Next/releases) · [致谢](ACKNOWLEDGEMENTS.md)
 
 Windows x64 文件预览工具。在桌面或资源管理器当前标签页选中文件，按 **空格键** 预览。
 
 本版本由 **YoungJune01** 基于上游 `1.0.4` 源码快照独立维护。
+维护版从 **1.1.0** 开始使用独立版本号，托盘提示、预览窗口和关于页均显示维护版标识。
 感谢原作者 **SherlockChiang** 开源
 [QuickLook.Next](https://github.com/SherlockChiang/QuickLook.Next)，
 以及所有上游贡献者。本仓库负责自己的源码、发布和更新。
@@ -17,13 +18,17 @@ Windows x64 文件预览工具。在桌面或资源管理器当前标签页选�
 `Start.cmd`。先退出其他 QuickLook 实例。运行时随包携带，设置和缓存位于
 `Data/`，无需开发 SDK 或导入签名证书。
 
+维护者本机的最终产物统一存放在源码目录旁的 **`QuickLook.Next-Releases/`**：
+根目录的 **`Start.cmd`** 始终启动当前保存的版本；`v1.1.0/` 等版本目录同时保存 ZIP、
+SHA-256 校验文件和完整解压包，便于查找、分发和回退。保存方法见[发布管理](docs/github-release.md)。
+
 “设置 → 关于 → 检查更新”读取本仓库的更新源，提示可用版本；下载与替换由用户
 手动完成。更新时先退出旧版，将新版解压到新目录，再复制旧版 `Data/` 保留设置。
 移动旧目录前关闭其开机自启，需要时在新版中重新开启。详见[便携版说明](docs/portable.md)。
 
 ## 功能与快捷键
 
-- 图片、动画、PDF，以及 DOCX/XLSX/PPTX 近似版式预览。
+- 图片、动画、PDF，以及 DOCX/XLS/XLSX/PPTX 近似版式预览。
 - 文本、代码、Markdown、CSV/TSV、SQLite、压缩包、软件包和文件夹。
 - 系统支持的音视频、字体、证书、可执行文件、邮件和电子书。
 - 云文件下载确认、取消、受限解析及隔离宿主。
@@ -32,7 +37,7 @@ Windows x64 文件预览工具。在桌面或资源管理器当前标签页选�
 
 本版本包含桌面与 Explorer 多标签页选择、Excel 行高与 Sheet 切换、空白格与
 合并区域、多窗口交互、DOCX 图文顺序、GBK 表格及便携开机自启等修复。
-Excel 预览最多保留前 48 行、32 列、6 张工作表；Office 预览不执行宏、不重算
+Excel 预览最多保留前 48 行、32 列、6 张工作表；较大的工作簿会显示可解析的前段内容，并提供“打开文件”入口。Office 预览不执行宏、不重算
 公式，复杂排版为近似呈现。部分图片及音视频格式依赖 Windows 可选解码器。
 
 ## 源码与维护

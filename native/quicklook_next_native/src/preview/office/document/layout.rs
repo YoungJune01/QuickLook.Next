@@ -305,6 +305,7 @@ impl DocumentFlow {
             represented_page_count: self.pages.len(),
             total_page_count: self.page_index.max(self.pages.len()),
             page_limit: MAX_OFFICE_DOCUMENT_PAGES,
+            is_content_truncated: false,
             pages: self.pages,
         })
     }

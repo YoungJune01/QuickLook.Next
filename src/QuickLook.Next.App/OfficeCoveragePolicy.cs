@@ -4,7 +4,8 @@ internal readonly record struct OfficeCoverage(
     int RepresentedPages,
     int TotalPages,
     int PageLimit,
-    bool IsPartial);
+    bool IsPartial,
+    bool IsContentTruncated);
 
 internal static class OfficeCoveragePolicy
 {
@@ -13,7 +14,8 @@ internal static class OfficeCoveragePolicy
         int reportedRepresentedPages,
         int reportedTotalPages,
         int reportedPageLimit,
-        int presentationPageLimit)
+        int presentationPageLimit,
+        bool contentTruncated)
     {
         int boundedAvailablePages = Math.Max(0, availablePages);
         int boundedPresentationLimit = Math.Max(1, presentationPageLimit);
@@ -34,6 +36,7 @@ internal static class OfficeCoveragePolicy
             representedPages,
             totalPages,
             pageLimit,
-            representedPages < totalPages);
+            representedPages < totalPages || contentTruncated,
+            contentTruncated);
     }
 }

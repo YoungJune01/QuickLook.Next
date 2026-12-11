@@ -440,28 +440,28 @@ public sealed class CoreBoundaryTests : IDisposable
     public void Office_coverage_policy_combines_native_and_presenter_limits()
     {
         Assert.Equal(
-            new OfficeCoverage(16, 40, 16, true),
-            OfficeCoveragePolicy.Evaluate(30, 30, 40, 30, 16));
+            new OfficeCoverage(16, 40, 16, true, false),
+            OfficeCoveragePolicy.Evaluate(30, 30, 40, 30, 16, false));
         Assert.Equal(
-            new OfficeCoverage(6, 7, 6, true),
-            OfficeCoveragePolicy.Evaluate(6, 6, 7, 6, 16));
+            new OfficeCoverage(6, 7, 6, true, false),
+            OfficeCoveragePolicy.Evaluate(6, 6, 7, 6, 16, false));
         Assert.Equal(
-            new OfficeCoverage(3, 3, 6, false),
-            OfficeCoveragePolicy.Evaluate(3, 3, 3, 6, 16));
+            new OfficeCoverage(3, 3, 6, false, false),
+            OfficeCoveragePolicy.Evaluate(3, 3, 3, 6, 16, false));
     }
 
     [Fact]
     public void Office_coverage_policy_bounds_hostile_and_legacy_metadata()
     {
         Assert.Equal(
-            new OfficeCoverage(3, 3, 3, false),
-            OfficeCoveragePolicy.Evaluate(3, int.MaxValue, -1, 1, 16));
+            new OfficeCoverage(3, 3, 3, false, false),
+            OfficeCoveragePolicy.Evaluate(3, int.MaxValue, -1, 1, 16, false));
         Assert.Equal(
-            new OfficeCoverage(4, 4, 16, false),
-            OfficeCoveragePolicy.Evaluate(4, 0, 0, 0, 16));
+            new OfficeCoverage(4, 4, 16, false, false),
+            OfficeCoveragePolicy.Evaluate(4, 0, 0, 0, 16, false));
         Assert.Equal(
-            new OfficeCoverage(0, 12, 1, true),
-            OfficeCoveragePolicy.Evaluate(-4, 8, 12, -2, 0));
+            new OfficeCoverage(0, 12, 1, true, false),
+            OfficeCoveragePolicy.Evaluate(-4, 8, 12, -2, 0, false));
     }
 
     [Fact]

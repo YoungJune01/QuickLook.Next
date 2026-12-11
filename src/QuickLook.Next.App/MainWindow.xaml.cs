@@ -334,6 +334,7 @@ public sealed partial class MainWindow : Window
             OfficeCoveragePanel,
             OfficeCoverageText,
             OfficeSheetTabs,
+            OfficeCoverageOpenFileButton,
             () => (IsHighContrast, _uiSettings.GetColorValue(UIColorType.Background), _uiSettings.GetColorValue(UIColorType.Foreground)),
             LoadOfficeLayoutImageAsync);
         _rasterPresenter = new RasterPreviewPresenter(PreviewRoot, RasterFallbackImage, ImageZoomText);
@@ -1611,7 +1612,7 @@ public sealed partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(title))
             title = UiStrings.AppName;
 
-        Title = title;
+        Title = title == UiStrings.AppName ? title : $"{title} - {UiStrings.AppName}";
         PreviewTitleText.Text = title;
         PreviewKindPillText.Text = LocalizePreviewKind(ready.Kind);
         PreviewMetaText.Text = BuildPreviewMetaLine(ready, path, _currentProbe);

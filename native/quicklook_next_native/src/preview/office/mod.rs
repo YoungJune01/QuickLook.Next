@@ -20,7 +20,7 @@ pub(super) use image::{
     extract_office_layout_image_bgra_reader, office_layout_image_ref_is_valid,
 };
 pub(super) use presentation::render_pptx;
-pub(super) use workbook::render_xlsx;
+pub(super) use workbook::{render_xls, render_xlsx};
 
 fn count_numbered_parts<R: Read + Seek>(
     context: &OfficeContext,

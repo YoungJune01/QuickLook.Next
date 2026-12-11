@@ -205,6 +205,7 @@ fn build_pptx_layout<R: Read + Seek>(
         represented_page_count,
         total_page_count: total_page_count.max(represented_page_count),
         page_limit: MAX_OFFICE_SLIDES,
+        is_content_truncated: false,
         pages,
     }))
 }

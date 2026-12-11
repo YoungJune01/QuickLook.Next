@@ -55,7 +55,7 @@ public sealed record PreviewResult(string Kind, string Title)
 
     /// <summary>
     /// Approximate Office document layout produced by the Rust native parser. This is a preview model,
-    /// not a full Office rendering engine; PPT/XLSX favor usable layout reconstruction over perfect parity.
+    /// not a full Office rendering engine; PPT/XLS/XLSX favor usable layout reconstruction over perfect parity.
     /// </summary>
     public OfficeLayout? OfficeLayout { get; init; }
 }
@@ -67,6 +67,7 @@ public sealed record OfficeLayout(string LayoutKind)
     public int RepresentedPageCount { get; init; }
     public int TotalPageCount { get; init; }
     public int PageLimit { get; init; }
+    public bool IsContentTruncated { get; init; }
     public OfficePage[] Pages { get; init; } = [];
 }
 
