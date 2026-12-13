@@ -225,7 +225,9 @@ while (true)
                         || refreshParent.RequestId != refresh.RequestId
                         || !IsImage(refreshParent.Probe)
                         || refreshParent.PrepareAnimation
+                        || !PreviewImageRefresh.IsValidTarget(refresh.TargetWidth, refresh.TargetHeight)
                         || refresh.ImageGeneration <= imageRefreshGeneration
+                        || imageRefreshCts.Count >= 2
                         || !retainedRasterSources.TryGetValue(refresh.RequestId, out var refreshSource)
                         || !refreshSource.TryAcquire(RetainedRasterOperations.StaticImage, out var refreshLease)
                         || refreshLease is null)
@@ -656,7 +658,12 @@ void StartImageRefresh(RasterOpen parent, PreviewImageRefresh refresh, RetainedR
         {
             using (lease)
                 await HandleImageOpenAsync(
-                    parent with { HdrDisplayEnabled = refresh.HdrDisplayEnabled },
+                    parent with
+                    {
+                        HdrDisplayEnabled = refresh.HdrDisplayEnabled,
+                        TargetWidth = refresh.TargetWidth == 0 ? parent.TargetWidth : refresh.TargetWidth,
+                        TargetHeight = refresh.TargetHeight == 0 ? parent.TargetHeight : refresh.TargetHeight,
+                    },
                     lease, cts.Token, refresh.ImageGeneration);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
@@ -796,6 +803,8 @@ async Task<bool> HandleImageOpenAsync(
             TransferId = imageHandle.TransferId,
             IsHdr = isHdr,
             ImageGeneration = imageGeneration,
+            ImageSourceWidth = open.PrepareAnimation ? 0 : (uint)image.OriginalWidth,
+            ImageSourceHeight = open.PrepareAnimation ? 0 : (uint)image.OriginalHeight,
         });
         if (imageGeneration > 0)
             return true;

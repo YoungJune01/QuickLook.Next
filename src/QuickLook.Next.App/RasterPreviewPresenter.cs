@@ -20,10 +20,11 @@ internal sealed class RasterPreviewPresenter
     private readonly Border _previewRoot;
     private readonly Image _fallbackImage;
     private readonly TextBlock _zoomText;
-    private SpriteVisual? _sprite;
+    private RasterSurfaceVisual? _surfaceVisual;
     private CompositeTransform? _fallbackTransform;
     private uint _surfaceWidth;
     private uint _surfaceHeight;
+    private ImagePixelSize _sourceSize;
     private double _zoom = 1.0;
     private double _panX;
     private double _panY;
@@ -39,11 +40,21 @@ internal sealed class RasterPreviewPresenter
         _zoomText = zoomText;
     }
 
-    public bool HasSurface => _sprite is not null || _fallbackImage.Source is not null;
+    public Action? ZoomChanged { get; init; }
+    public Func<bool>? ShouldAnimateZoom { get; init; }
+    public TimeSpan RemainingZoomTime => _surfaceVisual?.RemainingZoomTime ?? TimeSpan.Zero;
+    public void FinishZoom() => _surfaceVisual?.FinishZoom();
+    public ImagePixelSize SurfaceSize => new(_surfaceWidth, _surfaceHeight);
+
+    public ImagePixelLayout? PixelLayout => ImagePixelLayout.Create(
+        _sourceSize, _previewRoot.ActualWidth, _previewRoot.ActualHeight,
+        _previewRoot.XamlRoot?.RasterizationScale ?? 1, _zoom);
+
+    public bool HasSurface => _surfaceVisual is not null || _fallbackImage.Source is not null;
 
     public RasterPreviewResult Render(PreviewReady ready, (double Width, double Height) maxContent)
     {
-        ResetView();
+        ResetView(animateZoom: false);
 
         double w = ready.PreferredWidth;
         double h = ready.PreferredHeight;
@@ -68,7 +79,7 @@ internal sealed class RasterPreviewPresenter
 
     public bool AttachSurface(Compositor compositor, PreviewSurface surface, out string? error)
     {
-        if (!PreviewSurfaceFormats.IsKnown(surface.Format)
+        if (surface.Width == 0 || surface.Height == 0 || !PreviewSurfaceFormats.IsKnown(surface.Format)
             || (surface.IsHdr is { } declaredHdr
                 && declaredHdr != PreviewSurfaceFormats.IsHdr(surface.Format)))
         {
@@ -84,21 +95,28 @@ internal sealed class RasterPreviewPresenter
             return false;
         }
 
-        var brush = compositor.CreateSurfaceBrush(compSurface);
-        brush.Stretch = CompositionStretch.Fill;
-        var sprite = compositor.CreateSpriteVisual();
-        sprite.Brush = brush;
-        ElementCompositionPreview.SetElementChildVisual(_previewRoot, sprite);
-        _fallbackImage.Source = null;
-        _fallbackImage.Visibility = Visibility.Collapsed;
-        _fallbackImage.RenderTransform = null;
-        _fallbackImage.Clip = null;
-        _fallbackTransform = null;
-        DisposeSprite();
+        if (surface.ImageGeneration > 0 && _surfaceVisual is { } existing)
+        {
+            existing.ReplaceSurface(compSurface, surface.Width, surface.Height);
+        }
+        else
+        {
+            var visual = new RasterSurfaceVisual(compositor, compSurface, surface.Width, surface.Height);
+            ElementCompositionPreview.SetElementChildVisual(_previewRoot, visual.Visual);
+            DisposeSurfaceVisual();
+            _surfaceVisual = visual;
+            _fallbackImage.Source = null;
+            _fallbackImage.Visibility = Visibility.Collapsed;
+            _fallbackImage.RenderTransform = null;
+            _fallbackImage.Clip = null;
+            _fallbackTransform = null;
+        }
 
-        _sprite = sprite;
         _surfaceWidth = surface.Width;
         _surfaceHeight = surface.Height;
+        _sourceSize = surface.ImageSourceWidth >= surface.Width && surface.ImageSourceHeight >= surface.Height
+            ? new ImagePixelSize(surface.ImageSourceWidth, surface.ImageSourceHeight)
+            : default;
         error = null;
         return true;
     }
@@ -108,7 +126,7 @@ internal sealed class RasterPreviewPresenter
         if (raster.Width <= 0 || raster.Height <= 0 || raster.Bgra.Length != raster.Width * raster.Height * 4)
             return false;
         ElementCompositionPreview.SetElementChildVisual(_previewRoot, null);
-        DisposeSprite();
+        DisposeSurfaceVisual();
         var bitmap = new WriteableBitmap(raster.Width, raster.Height);
         using (Stream stream = bitmap.PixelBuffer.AsStream())
             stream.Write(raster.Bgra);
@@ -120,6 +138,7 @@ internal sealed class RasterPreviewPresenter
         _fallbackImage.RenderTransform = _fallbackTransform;
         _surfaceWidth = (uint)raster.Width;
         _surfaceHeight = (uint)raster.Height;
+        _sourceSize = default;
         UpdateLayout();
         return true;
     }
@@ -127,7 +146,7 @@ internal sealed class RasterPreviewPresenter
     public void Clear()
     {
         ElementCompositionPreview.SetElementChildVisual(_previewRoot, null);
-        DisposeSprite();
+        DisposeSurfaceVisual();
         _fallbackImage.Source = null;
         _fallbackImage.Visibility = Visibility.Collapsed;
         _fallbackImage.RenderTransform = null;
@@ -136,10 +155,11 @@ internal sealed class RasterPreviewPresenter
         _previewRoot.Clip = null;
         _surfaceWidth = 0;
         _surfaceHeight = 0;
-        ResetView();
+        _sourceSize = default;
+        ResetView(animateZoom: false);
     }
 
-    public void UpdateLayout()
+    public void UpdateLayout(bool animateZoom = false)
     {
         if (!HasSurface || _surfaceWidth == 0 || _surfaceHeight == 0)
             return;
@@ -152,22 +172,33 @@ internal sealed class RasterPreviewPresenter
         };
         double fitScale = Math.Min(availableWidth / _surfaceWidth, availableHeight / _surfaceHeight);
         double scale = fitScale * _zoom;
-        double scaledWidth = _surfaceWidth * scale;
-        double scaledHeight = _surfaceHeight * scale;
+        ImagePixelLayout? pixelLayout = PixelLayout;
+        double scaledWidth = pixelLayout is { } pixels ? pixels.Display.Width / pixels.DpiScale : _surfaceWidth * scale;
+        double scaledHeight = pixelLayout is { } size ? size.Display.Height / size.DpiScale : _surfaceHeight * scale;
 
         double maxPanX = Math.Max(0, (scaledWidth - availableWidth) / 2);
         double maxPanY = Math.Max(0, (scaledHeight - availableHeight) / 2);
         _panX = Math.Clamp(_panX, -maxPanX, maxPanX);
         _panY = Math.Clamp(_panY, -maxPanY, maxPanY);
 
-        if (_sprite is not null)
+        if (_surfaceVisual is { } visual)
         {
-            _sprite.Size = new Vector2(_surfaceWidth, _surfaceHeight);
-            _sprite.Scale = new Vector3((float)scale, (float)scale, 1f);
-            _sprite.Offset = new Vector3(
-                (float)Math.Round((availableWidth - scaledWidth) / 2 + _panX),
-                (float)Math.Round((availableHeight - scaledHeight) / 2 + _panY),
-                0);
+            double x = (availableWidth - scaledWidth) / 2 + _panX;
+            double y = (availableHeight - scaledHeight) / 2 + _panY;
+            if (pixelLayout is { } aligned)
+            {
+                var origin = _previewRoot.TransformToVisual(null).TransformPoint(default);
+                x = aligned.SnapOffset(x, origin.X);
+                y = aligned.SnapOffset(y, origin.Y);
+            }
+            else
+            {
+                x = Math.Round(x);
+                y = Math.Round(y);
+            }
+
+            visual.Update(new Vector2((float)scaledWidth, (float)scaledHeight),
+                new Vector2((float)x, (float)y), animateZoom && ShouldAnimateZoom?.Invoke() == true);
         }
         else if (_fallbackTransform is not null)
         {
@@ -185,7 +216,7 @@ internal sealed class RasterPreviewPresenter
 
     public void UpdateZoomLabel()
     {
-        if (Math.Abs(_zoom - 1.0) < 0.01)
+        if (_zoom == 1.0)
         {
             _zoomText.Text = UiStrings.FitZoom;
             return;
@@ -194,20 +225,22 @@ internal sealed class RasterPreviewPresenter
         _zoomText.Text = $"{ActualScale() * 100:0}%";
     }
 
-    public void ResetView()
+    public void ResetView(bool animateZoom = true)
     {
         _zoom = 1.0;
         _panX = 0;
         _panY = 0;
-        UpdateLayout();
+        UpdateLayout(animateZoom);
         UpdateZoomLabel();
+        ZoomChanged?.Invoke();
     }
 
     public void ZoomBy(double factor)
     {
         if (!HasSurface) return;
         _zoom = Math.Clamp(_zoom * factor, MinImageZoom, MaxImageZoom);
-        UpdateLayout();
+        UpdateLayout(animateZoom: true);
+        ZoomChanged?.Invoke();
     }
 
     private void ZoomAt(double factor, Windows.Foundation.Point point)
@@ -222,17 +255,19 @@ internal sealed class RasterPreviewPresenter
         double centerY = _previewRoot.ActualHeight / 2;
         _panX = (point.X - centerX) * (1 - appliedFactor) + _panX * appliedFactor;
         _panY = (point.Y - centerY) * (1 - appliedFactor) + _panY * appliedFactor;
-        UpdateLayout();
+        UpdateLayout(animateZoom: true);
+        ZoomChanged?.Invoke();
     }
 
     public void SetZoom(double zoom)
     {
         if (!HasSurface) return;
-        double fitScale = FitScale();
+        double fitScale = PixelLayout?.FitScale ?? FitScale();
         _zoom = Math.Clamp(zoom / Math.Max(0.001, fitScale), MinImageZoom, MaxImageZoom);
         _panX = 0;
         _panY = 0;
-        UpdateLayout();
+        UpdateLayout(animateZoom: true);
+        ZoomChanged?.Invoke();
     }
 
     public void SetActualSize()
@@ -306,14 +341,10 @@ internal sealed class RasterPreviewPresenter
         e.Handled = true;
     }
 
-    private void DisposeSprite()
+    private void DisposeSurfaceVisual()
     {
-        if (_sprite is null)
-            return;
-
-        try { (_sprite.Brush as IDisposable)?.Dispose(); } catch { }
-        try { _sprite.Dispose(); } catch { }
-        _sprite = null;
+        _surfaceVisual?.Dispose();
+        _surfaceVisual = null;
     }
 
     private double FitScale()
@@ -327,7 +358,7 @@ internal sealed class RasterPreviewPresenter
     }
 
     private double ActualScale()
-        => FitScale() * _zoom;
+        => (PixelLayout?.FitScale ?? FitScale()) * _zoom;
 }
 
 internal readonly record struct RasterPreviewResult(string Status, double Width, double Height);

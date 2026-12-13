@@ -113,7 +113,7 @@ public sealed partial class MainWindow : Window
     private readonly AccessibilitySettings _accessibilitySettings = new();
     private readonly HdrDisplayCapabilityTracker _hdrDisplayCapability = new();
     private bool _hdrDisplayTrackingAttached;
-    private CancellationTokenSource? _hdrDisplayRerenderCts;
+    private CancellationTokenSource? _imageDisplayRefreshCts;
     private readonly ImageDisplayRefreshState _imageDisplayRefresh = new();
 
     private static readonly string[] ByteSizeFormatResourceKeys =
@@ -337,7 +337,11 @@ public sealed partial class MainWindow : Window
             OfficeCoverageOpenFileButton,
             () => (IsHighContrast, _uiSettings.GetColorValue(UIColorType.Background), _uiSettings.GetColorValue(UIColorType.Foreground)),
             LoadOfficeLayoutImageAsync);
-        _rasterPresenter = new RasterPreviewPresenter(PreviewRoot, RasterFallbackImage, ImageZoomText);
+        _rasterPresenter = new RasterPreviewPresenter(PreviewRoot, RasterFallbackImage, ImageZoomText)
+        {
+            ZoomChanged = ScheduleImageDisplayRefresh,
+            ShouldAnimateZoom = () => !PrefersReducedMotion,
+        };
         _imageWaveformPresenter = new ImageWaveformPresenter(ImageWaveformPanel, ImageWaveformImage);
         _animatedImagePresenter = new AnimatedImagePreviewPresenter(
             AnimatedImagePreviewRoot,
@@ -556,9 +560,9 @@ public sealed partial class MainWindow : Window
         _previewSession.Clear();
         CancelPreviewFrameCallbacks();
         ResetPreview();
-        _hdrDisplayRerenderCts?.Cancel();
-        _hdrDisplayRerenderCts?.Dispose();
-        _hdrDisplayRerenderCts = null;
+        _imageDisplayRefreshCts?.Cancel();
+        _imageDisplayRefreshCts?.Dispose();
+        _imageDisplayRefreshCts = null;
         _hdrDisplayCapability.Dispose();
         _lifetimeCts.Cancel();
         _uiWatchdog?.Dispose();
@@ -1506,6 +1510,7 @@ public sealed partial class MainWindow : Window
         {
             CompositionTarget.Rendering -= OnPreviewFinalFirstFrame;
             CompositionTarget.Rendering += OnPreviewFinalFirstFrame;
+            ScheduleImageDisplayRefresh();
         }
         _duplicateOpenCloseGuard.NoteReveal(_previewSession.CurrentPath, Environment.TickCount64);
     }
@@ -1694,6 +1699,7 @@ public sealed partial class MainWindow : Window
         _animatedImagePresenter?.ScheduleLayoutUpdate();
         if (_isRasterChromeEnabled)
             ApplyRasterChromeLayout();
+        ScheduleImageDisplayRefresh();
     }
 
     private void RefreshHdrDisplayCapability()
@@ -1718,7 +1724,7 @@ public sealed partial class MainWindow : Window
                 _supervisor.HdrDisplayEnabled = enabled;
             DiagLog.Write("App", $"display advanced-color capability={capability}; hdrEnabled={enabled}");
             if (changed)
-                ScheduleHdrDisplayRerender();
+                ScheduleImageDisplayRefresh();
         }
 
         if (DispatcherQueue.HasThreadAccess)
@@ -1727,55 +1733,68 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(ApplyCapabilityChange);
     }
 
-    private void ScheduleHdrDisplayRerender()
+    private void ScheduleImageDisplayRefresh()
     {
         if (!_previewVisible
             || _previewRevealPending
             || PreviewRoot.Visibility != Visibility.Visible
             || _supervisor?.ImageRefreshSupported != true
             || _rasterPresenter?.HasSurface != true
+            || _imageDisplayRefresh.IsPending
             || !string.Equals(_currentProbe?.Kind, "image", StringComparison.OrdinalIgnoreCase)
             || _previewSession.CurrentRequestId is not { } requestId)
         {
             return;
         }
 
-        _hdrDisplayRerenderCts?.Cancel();
+        _imageDisplayRefreshCts?.Cancel();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(CurrentPreviewToken, _lifetimeCts.Token);
-        _hdrDisplayRerenderCts = cts;
-        _ = RerenderCurrentImageForHdrAsync(requestId, cts);
+        _imageDisplayRefreshCts = cts;
+        _ = RefreshCurrentImageDisplayAsync(requestId, cts);
     }
 
-    private async Task RerenderCurrentImageForHdrAsync(
-        string requestId,
-        CancellationTokenSource cts)
+    private async Task RefreshCurrentImageDisplayAsync(string requestId, CancellationTokenSource cts)
     {
+        PreviewImageRefresh? refresh = null;
         try
         {
-            await Task.Delay(100, cts.Token);
+            // Keep decoding off the zoom animation's critical path. A newer zoom cancels
+            // this debounce; the existing visual keeps moving with its current texture.
+            TimeSpan settle = _rasterPresenter?.RemainingZoomTime ?? TimeSpan.Zero;
+            TimeSpan delay = TimeSpan.FromMilliseconds(Math.Max(100, settle.TotalMilliseconds + 20));
+            await Task.Delay(delay, cts.Token);
             if (!_previewSession.IsCurrentRequest(requestId)
                 || !_previewVisible || _previewRevealPending
                 || PreviewRoot.Visibility != Visibility.Visible
-                || _supervisor is not { } supervisor)
+                || _supervisor is not { } supervisor
+                || _rasterPresenter is not { HasSurface: true } presenter
+                || _imageDisplayRefresh.IsPending)
             {
                 return;
             }
 
-            PreviewImageRefresh? refresh = _imageDisplayRefresh.Request(requestId, supervisor.HdrDisplayEnabled);
+            refresh = _imageDisplayRefresh.Request(
+                requestId, supervisor.HdrDisplayEnabled, presenter.PixelLayout, presenter.SurfaceSize);
+            // Once sent, the refresh owns its generation until a response or navigation. A
+            // subsequent layout event may cancel the debounce, but must not cancel this send.
             if (refresh is not null)
-                await supervisor.RefreshImageAsync(refresh, cts.Token);
+                await supervisor.RefreshImageAsync(refresh, CurrentPreviewToken);
         }
         catch (OperationCanceledException)
         {
+            if (refresh is not null)
+                _imageDisplayRefresh.FinishUnaccepted(requestId, refresh.ImageGeneration);
         }
         catch (Exception ex)
         {
-            DiagLog.Write("App", "HDR display re-render failed: " + ex.Message);
+            if (refresh is not null)
+                _imageDisplayRefresh.FinishUnaccepted(requestId, refresh.ImageGeneration);
+            DiagLog.Write("App", "image display refresh failed: " + ex.Message);
         }
         finally
         {
-            if (ReferenceEquals(_hdrDisplayRerenderCts, cts))
-                _hdrDisplayRerenderCts = null;
+            if (ReferenceEquals(_imageDisplayRefreshCts, cts))
+                _imageDisplayRefreshCts = null;
             cts.Dispose();
         }
     }
@@ -1784,6 +1803,8 @@ public sealed partial class MainWindow : Window
     {
         DiagLog.Write("App", $"image display refresh failed; request={error.RequestId}; generation={error.ImageGeneration}");
         ReleaseImageRefresh(error.RequestId, error.ImageGeneration);
+        if (_imageDisplayRefresh.FinishUnaccepted(error.RequestId, error.ImageGeneration))
+            ScheduleImageDisplayRefresh();
     }
 
     private void ReleaseImageRefresh(string requestId, long generation)
@@ -2318,7 +2339,7 @@ public sealed partial class MainWindow : Window
                 _imageWaveformPresenter?.Show(IsCurrentGifPreview() ? null : surface.Waveform);
             layoutWatch.Stop();
             DiagLog.Write("App", $"image presenter apply {layoutWatch.ElapsedMilliseconds}ms; size={surface.Width}x{surface.Height}");
-            ScheduleHdrDisplayRerender();
+            ScheduleImageDisplayRefresh();
         }
         catch (Exception ex)
         {
@@ -2328,8 +2349,12 @@ public sealed partial class MainWindow : Window
         {
             if (!handleConsumed)
                 CompositionInterop.CloseSharedHandle((nint)surface.SharedHandle);
-            if (!refreshAccepted)
+            if (!refreshAccepted && surface.ImageGeneration > 0)
+            {
                 ReleaseImageRefresh(surface.RequestId, surface.ImageGeneration);
+                if (_imageDisplayRefresh.FinishUnaccepted(surface.RequestId, surface.ImageGeneration))
+                    ScheduleImageDisplayRefresh();
+            }
         }
     }
 
@@ -2404,6 +2429,7 @@ public sealed partial class MainWindow : Window
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
         _rasterPresenter?.UpdateLayout();
+        ScheduleImageDisplayRefresh();
     }
 
     private void OnAnimatedImageRootSizeChanged(object sender, SizeChangedEventArgs e)
@@ -2465,7 +2491,7 @@ public sealed partial class MainWindow : Window
             if (_previewSession.IsCurrentRequest(ready.RequestId))
             {
                 _rasterPresenter.UpdateLayout();
-                ScheduleHdrDisplayRerender();
+                ScheduleImageDisplayRefresh();
             }
         });
         ScheduleImageSidecarLoads(ready);
@@ -2765,7 +2791,7 @@ public sealed partial class MainWindow : Window
 
     private void ResetPreview()
     {
-        _hdrDisplayRerenderCts?.Cancel();
+        _imageDisplayRefreshCts?.Cancel();
         _imageDisplayRefresh.Clear();
         DiagLog.Write("App", $"preview reset; visible={_previewVisible}; request={_previewSession.CurrentRequestId}");
         ResetCloudProgressUi();
@@ -4452,6 +4478,8 @@ public sealed partial class MainWindow : Window
 
     private void ApplyAccessibilityVisuals()
     {
+        if (PrefersReducedMotion)
+            _rasterPresenter?.FinishZoom();
         TrySetBackdrop();
         ApplyImageLetterboxBackgrounds();
         UpdateTitleBarColors();
@@ -4710,7 +4738,10 @@ public sealed partial class MainWindow : Window
         RefreshTrayIcon();
         _windowController.ApplyConfiguredLevel(_previewVisible);
         if (PrefersReducedMotion)
+        {
+            _rasterPresenter?.FinishZoom();
             _animatedImagePresenter?.PausePlayback();
+        }
         UpdateImageAnimationPlaybackButton();
         _textPresenter?.ApplyTextPreferences(
             AppSettings.Current.TextWrapping,

@@ -95,6 +95,17 @@ request that is already in progress.
   fail closed after adoption. Shell thumbnails remain available only to explicit path-based
   cloud/legacy compatibility requests and never receive a path derived from a HANDLE request.
   Replacing the original path after local handoff cannot change the rendered bytes.
+- The initial retained static-image surface can include its oriented source dimensions. The App
+  keeps that fast first frame, then requests the settled viewport/zoom in physical pixels over
+  `PreviewImageRefresh` and aligns the Composition sprite to the pixel grid. A matching surface
+  avoids another resize at display time. Zoom animates the parent visual; each refreshed buffer
+  replaces a native-size child sprite and brush together without changing the parent bounds.
+  This debounced follow-up carries the same request and a
+  new image generation, uses at most 2048 by 2048 decode target pixels, and acquires its own
+  lease of the exact retained file. The App keeps one refresh in flight, ignores stale completions,
+  and leaves the previous good surface in place if a refresh fails. Legacy zero-size refreshes
+  retain the original decode target; path-only inputs and animated frame packets do not gain
+  resolution refreshes.
 - RasterHost may publish a `PreviewImageThumbnail` after the image surface and readiness. This
   at-most-96x96 BGRA sidecar samples the already-decoded SDR pixels without opening a path or
   decoding another input. The control channel carries at most 36 KiB of thumbnail pixels;

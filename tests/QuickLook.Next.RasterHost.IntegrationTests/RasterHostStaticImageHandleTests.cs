@@ -12,6 +12,78 @@ namespace QuickLook.Next.RasterHost.IntegrationTests;
 
 public sealed class RasterHostStaticImageHandleTests
 {
+    [Fact]
+    public async Task Static_image_refresh_uses_bounded_target_and_the_original_file_handle()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = timeout.Token;
+        string id = Guid.NewGuid().ToString("N");
+        string pipeName = $"quicklook_next_raster_refresh_test_{id}";
+        string token = RandomNumberGenerator.GetHexString(32);
+        string path = Path.Combine(Path.GetTempPath(), $"quicklook-next-refresh-{id}.png");
+        string physicalPath = path + ".pinned";
+        byte[] png = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEElEQVR42mP4z8DwH4QZGBgAAL8BA/2t7mQAAAAASUVORK5CYII=");
+        await using var pipe = new NamedPipeServerStream(
+            pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using Process host = Process.Start(new ProcessStartInfo(
+            Path.Combine(AppContext.BaseDirectory, "RasterHost", "QuickLook.Next.RasterHost.exe"))
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            ArgumentList = { "--pipe", pipeName, "--session-token", token },
+        }) ?? throw new InvalidOperationException("RasterHost did not start");
+        bool exited = false;
+        try
+        {
+            await File.WriteAllBytesAsync(physicalPath, png, ct);
+            await pipe.WaitForConnectionAsync(ct);
+            using var channel = new PipeChannel(pipe);
+            await channel.SendAsync(new Hello(Environment.ProcessId, token), ct);
+            Assert.True(Assert.IsType<HostReady>(await channel.ReceiveAsync(ct)).ImageRefreshSupported);
+
+            var pinned = WindowsHandleTransfer.OpenPinnedReadOnlyFile(physicalPath);
+            using (pinned.Handle)
+            {
+                long remote = WindowsHandleTransfer.DuplicateFileToProcess(pinned.Handle, host.SafeHandle);
+                var probe = new FileProbe(path, ".png", png[..8]) { Kind = "image", Size = pinned.Length };
+                await channel.SendAsync(new PreviewOpenHandle(id, remote, pinned.Length, path, probe)
+                {
+                    TargetWidth = 1,
+                    TargetHeight = 1,
+                }, ct);
+            }
+            PreviewSurface initial = await ReceiveStaticImagePreviewAsync(channel, host, id, ct);
+            Assert.Equal((1u, 1u), (initial.Width, initial.Height));
+            Assert.Equal((2u, 1u), (initial.ImageSourceWidth, initial.ImageSourceHeight));
+            await File.WriteAllTextAsync(path, "Not the pinned image", ct);
+
+            var invalid = new PreviewImageRefresh(id, 1, false) { TargetWidth = 0, TargetHeight = 4 };
+            await channel.SendAsync(invalid, ct);
+            Assert.Equal(new PreviewImageRefreshError(id, 1), await channel.ReceiveAsync(ct));
+
+            await channel.SendAsync(new PreviewImageRefresh(id, 2, false) { TargetWidth = 2, TargetHeight = 2 }, ct);
+            var refined = Assert.IsType<PreviewSurface>(await channel.ReceiveAsync(ct));
+            await channel.SendAsync(new PreviewSurfaceRelease(refined.TransferId), ct);
+            Assert.Equal(id, refined.RequestId);
+            Assert.Equal(2L, refined.ImageGeneration);
+            Assert.Equal((2u, 1u), (refined.Width, refined.Height));
+            Assert.Equal((2u, 1u), (refined.ImageSourceWidth, refined.ImageSourceHeight));
+            await channel.SendAsync(new PreviewImageRefreshClose(id, refined.ImageGeneration), ct);
+            await channel.SendAsync(new PreviewClose(id), ct);
+            await channel.SendAsync(new PreviewImageRefresh(id, 3, false) { TargetWidth = 2, TargetHeight = 2 }, ct);
+            Assert.Equal(new PreviewImageRefreshError(id, 3), await channel.ReceiveAsync(ct));
+        }
+        finally
+        {
+            exited = await RasterHostProcessTestHelper.CompleteAsync(pipe, host);
+            File.Delete(path);
+            File.Delete(physicalPath);
+        }
+        RasterHostProcessTestHelper.AssertCleanExit(host, exited);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -993,7 +1065,7 @@ public sealed class RasterHostStaticImageHandleTests
         RasterHostProcessTestHelper.AssertCleanExit(host, hostExited);
     }
 
-    private static async Task ReceiveStaticImagePreviewAsync(
+    private static async Task<PreviewSurface> ReceiveStaticImagePreviewAsync(
         PipeChannel channel,
         Process host,
         string requestId,
@@ -1053,6 +1125,7 @@ public sealed class RasterHostStaticImageHandleTests
         Assert.True(thumbnail.HasValidPixels());
         Assert.Contains(Enumerable.Range(0, thumbnail.Width * thumbnail.Height),
             pixel => thumbnail.Bgra[pixel * 4 + 3] > 0);
+        return surface;
     }
 
     private static bool TryOverwriteFile(string path)

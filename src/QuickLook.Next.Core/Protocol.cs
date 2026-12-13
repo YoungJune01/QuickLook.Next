@@ -132,10 +132,23 @@ public sealed record PreviewSurface(
     public bool? IsHdr { get; init; }
     /// <summary>Zero for the initial image; positive for a display-policy refresh.</summary>
     public long ImageGeneration { get; init; }
+    // Oriented source size; supplied only for static previews backed by a retained image HANDLE.
+    public uint ImageSourceWidth { get; init; }
+    public uint ImageSourceHeight { get; init; }
 }
 
 /// <summary>Re-render a retained image HANDLE without reopening its logical path.</summary>
-public sealed record PreviewImageRefresh(string RequestId, long ImageGeneration, bool HdrDisplayEnabled) : ControlMessage;
+public sealed record PreviewImageRefresh(string RequestId, long ImageGeneration, bool HdrDisplayEnabled) : ControlMessage
+{
+    // Same dimension bound already used by the Rust and system static-image decoders.
+    public const uint MaxTargetDimension = 2048;
+    public uint TargetWidth { get; init; }
+    public uint TargetHeight { get; init; }
+
+    public static bool IsValidTarget(uint width, uint height)
+        => (width == 0 && height == 0)
+            || (width is > 0 and <= MaxTargetDimension && height is > 0 and <= MaxTargetDimension);
+}
 
 /// <summary>Cancel/release one refresh after its surface is discarded or replaced.</summary>
 public sealed record PreviewImageRefreshClose(string RequestId, long ImageGeneration) : ControlMessage;
