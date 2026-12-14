@@ -14,7 +14,7 @@ YoungJune01。项目来源与致谢见 [ACKNOWLEDGEMENTS.md](../ACKNOWLEDGEMENTS
 | `native/` | Rust 模块、ABI 定义、固定依赖与 MSBuild 构建契约 |
 | `tests/`、`testdata/` | 回归测试与来源明确的样本；停止开发后仍用于验证发布 |
 | `tools/` | 构建、架构/安全检查、版本与发布脚本；已有检查相互引用，应整体保留 |
-| `packaging/` | 便携启动器，以及可选 MSIX 侧载文件 |
+| `packaging/` | 便携启动器和 Windows EXE 安装脚本 |
 | `.github/` | CI、依赖更新和发布自动化 |
 | `docs/` | ADR、HANDLE/ABI、安全边界、验证记录和维护待办 |
 | 根目录配置与锁文件 | 固定工具链、版本、构建入口、依赖可重复性与许可 |

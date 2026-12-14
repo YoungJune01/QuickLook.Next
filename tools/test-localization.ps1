@@ -231,18 +231,6 @@ if ($resourceMaps.ContainsKey("zh-TW")) {
     }
 }
 
-$manifestPath = Join-Path $Root "packaging\AppxManifest.xml"
-$manifestText = Get-Content -LiteralPath $manifestPath -Raw
-$manifestLocales = @(
-    [regex]::Matches($manifestText, '<Resource\s+Language="([^\"]+)"') |
-        ForEach-Object { $_.Groups[1].Value }
-)
-Assert-ExactLocaleSet "AppxManifest.xml" $manifestLocales
-if ($manifestText -notmatch 'DisplayName="ms-resource:AppName"' -or
-    $manifestText -notmatch 'Description="ms-resource:AppDescription"') {
-    Add-Failure "MSIX display name and description must use localized resources"
-}
-
 $languagePolicyPath = Join-Path $Root "src\QuickLook.Next.Core\AppLanguagePolicy.cs"
 $languagePolicyText = Get-Content -LiteralPath $languagePolicyPath -Raw
 foreach ($locale in $supportedLocales) {
@@ -314,13 +302,6 @@ foreach ($locale in $supportedLocales) {
         Add-Failure "Release payload locale pruning is missing: $locale"
     }
 }
-$packMsixPath = Join-Path $Root "tools\pack-msix.ps1"
-$packMsixText = Get-Content -LiteralPath $packMsixPath -Raw
-if ($packMsixText -notmatch 'NamedResource name="AppDescription"' -or
-    $packMsixText -notmatch 'Qualifier name="Language"') {
-    Add-Failure "MSIX packaging must prove that app-localized PRI entries contain every supported language"
-}
-
 if ($failures.Count -gt 0) {
     Write-Host ""
     Write-Host "Localization test failed:" -ForegroundColor Red

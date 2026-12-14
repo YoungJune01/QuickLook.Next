@@ -74,6 +74,7 @@ public sealed partial class MainWindow : Window
     private MediaPreviewPresenter? _mediaPresenter;
     private Compositor? _compositor;
     private TrayIconManager? _trayIcon;
+    private UpdateMetadata? _availableUpdate;
     private SettingsWindow? _settingsWindow;
     private RasterHostSupervisor? _supervisor;
     private ParserHostSupervisor? _parserSupervisor;
@@ -517,6 +518,7 @@ public sealed partial class MainWindow : Window
             DiagLog.Write("App", "native hook installed; RasterHost is lazy");
             _ = RepairAutoStartAsync(_lifetimeCts.Token);
             _ = PrewarmPreviewHostsAsync(_lifetimeCts.Token);
+            _ = UpdateMonitor.RunAsync(NotifyUpdateAvailable, _lifetimeCts.Token);
         }
         catch (Exception ex)
         {
@@ -4706,6 +4708,8 @@ public sealed partial class MainWindow : Window
                 _windows.SettingsChanged,
                 () => _native.LastHookFailure ?? _native.HookStatus,
                 RetryNativeHook);
+            if (_availableUpdate is not null)
+                _settingsWindow.ShowAvailableUpdate(_availableUpdate);
             _settingsWindow.Closed += (_, _) =>
             {
                 _settingsWindow = null;
@@ -4713,6 +4717,14 @@ public sealed partial class MainWindow : Window
             };
         }
         _settingsWindow.Activate();
+    }
+
+    private void NotifyUpdateAvailable(UpdateMetadata metadata)
+    {
+        _availableUpdate = metadata;
+        _settingsWindow?.ShowAvailableUpdate(metadata);
+        _trayIcon?.ShowBalloon(UiStrings.UpdateAvailableTitle,
+            UiStrings.Format(UiStrings.UpdateTrayMessageFormat, metadata.VersionText), informational: true);
     }
 
     private bool RetryNativeHook()

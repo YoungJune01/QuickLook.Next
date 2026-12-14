@@ -1,35 +1,40 @@
-# GitHub 发布管理
+# GitHub 发布与更新
 
-源码仓库：<https://github.com/YoungJune01/QuickLook.Next>
+## 首次安装与升级
 
-下载地址：<https://github.com/YoungJune01/QuickLook.Next/releases>
+在 Windows x64（Windows 10 1809 或更新版本）上，从本维护版 Releases 下载并运行
+`QuickLook.Next-Setup-<版本>-win-x64.exe`。安装包包含应用运行时，不需要单独部署 .NET、
+Visual C++ 运行时或信任证书。安装向导可选简体中文或 English。
+安装范围为当前用户，默认位置为
+`%LOCALAPPDATA%\Programs\QuickLook Next`。可在安装向导的目录页直接修改路径或点「浏览」，
+选择当前用户可写的目录。未签名的 EXE 可能显示 SmartScreen 或未知发布者警告，
+也可能被企业设备策略阻止。应从本仓库发布页下载，可与同版本 `.exe.sha256` 核对。
 
-上游来源：<https://github.com/SherlockChiang/QuickLook.Next>
+升级时运行新版 Setup。目录页默认填入上次的安装位置，保留该路径即可覆盖升级。
+如果旧版正在占用安装目录中的文件，在向导中同意自动关闭应用后，安装器会将其关闭再继续，
+安装完成后不会自动重启应用。选择新目录不会搬迁旧安装；安装与卸载不删除用户设置。
+从便携版切换时，先退出便携版并关闭旧便携版的开机自启。安装版不自动导入便携版 `Data/`，
+可保留该目录作为备份。
 
-## 日常管理
+## 维护者发布流程
 
-源码与锁文件进入 Git。构建缓存、工具链、签名私钥、日志、用户 Data、私人样本和
-ZIP 留在本地；完整软件包通过 GitHub Releases 分发。主分支为 `main`。
-普通修改不会自动发布软件；CI 会在 main 推送和 Pull Request 时执行检查。
-当前暂停新功能开发，未验证场景继续保留在原有验证记录与待办中。
+1. 用 `tools/set-version.ps1 -Version X.Y.Z` 提升 `VERSION`，版本应高于已发布的稳定版本。
+2. 提交并推送 `main` 后，在 **Actions → Release → Run workflow** 选择 `main`；稳定发版也可使用
+   保留的 `release:` 提交前缀。普通提交不触发发布。
+3. 工作流审计依赖，构建并测试，然后从同一已验证负载生成 Setup EXE 和便携 ZIP。
+   它测试安装、应用本地运行时、预览宿主、覆盖安装和卸载，检查 SHA-256 并生成 `update.json`。
+   上传成功后才将 GitHub Release 草稿发布为 Latest。不会覆盖已发布的资产，也不需要签名密钥。
 
-## 便携版发布
+本地可用 `pwsh -File build.ps1 -Package`，或通过 `pwsh -File tools/release.ps1` 运行完整校验和打包。
+两者输出到 `artifacts/`。显式传 `-Install` 给 `build.ps1` 会交互打开 Setup；默认不安装。
+如需复用工作流的 Inno Setup 6.7.4，可运行
+`tools/install-inno-compiler.ps1 -Destination <新目录>`，并将其输出的 `ISCC.exe` 路径赋给 `$env:INNO_ISCC`。
+Inno Setup 只用于编译和生成自解压安装器；目标电脑不安装编译器。打包还需要 VS Build Tools 中的
+Visual C++ x64 可再发行文件。应用和预览宿主使用包内的 .NET，不改变系统级运行时或环境变量。
 
-1. 在本地修改 `VERSION` 时使用 `tools/set-version.ps1 -Version X.Y.Z`，保持 Rust
-   包版本及锁文件同步。每次正式发布使用新版本号，提交并推送到 `main`。
-2. 在 GitHub 的 **Actions → Portable Release → Run workflow** 中选择 `main`。
-3. 工作流执行依赖审计、固定工具链构建、全部发布检查、便携打包及运行时/存储检查。
-4. 通过后发布 `vX.Y.Z`，上传便携 ZIP、对应 `.sha256` 和 `update.json`，设为最新稳定版。
-   已有同名 Release 不会被覆盖；已有标签指向其他提交时会拒绝发布。
-
-便携发布不需要 `QUICKLOOK_RELEASE_PFX_*`，也不需要导入原作者证书。
-包内包含运行时、许可、第三方声明及原作者致谢，交付时 `Data/` 必须为空。
-`windows-2025` runner 必须提供匹配的 Visual C++ 可再分发文件与声明，缺失时构建失败，
-不得用调试 DLL、系统目录 DLL 或删除许可检查代替。
-
-原有 `Release` / `Beta Release` 工作流是可选的签名 MSIX 路径，保留原有安全检查；
-使用前须按自己的证书、包身份和 GitHub Environment 配置签名。这不是便携发布的前置条件。
-普通提交不要以 `release:` 开头，该前缀仍保留给签名稳定版流程。
+安装包烟测覆盖两种语言、自定义目录、原位升级和卸载。要验证运行中的旧版能自动退出，
+在未安装且未运行 QuickLook Next 的交互式测试账户中，执行
+`tools/test-installer-smoke.ps1 -InstallerPath <Setup.exe> -ExerciseRunningUpgrade`。
 
 ## 本机最终产物的固定目录
 
@@ -64,22 +69,8 @@ QuickLook.Next-Releases/
 
 ## 更新源
 
-应用的仓库、下载页与检查更新地址统一在
-`src/QuickLook.Next.Core/ProjectRepository.cs`。当前更新地址为：
-
-```text
-https://github.com/YoungJune01/QuickLook.Next/releases/latest/download/update.json
-```
-
-便携发布脚本会核对 `Directory.Build.props` 的仓库地址；元数据只能指向本仓库相同版本
-的发布资产。客户端保留 HTTPS、精确仓库/文件/标签匹配、16 KiB、深度及超时限制，
-不会回退读取上游更新源。签名安装包与便携包文件名都受严格验证。
-
-检查更新仅比较版本并提示，下载与替换由用户手动完成。便携升级时先退出应用，
-将新版完整解压到新目录，再复制旧版 `Data/`；移动前关闭旧目录自启，新版按需开启。
-`update.json` 中的哈希用于资产一致性信息，当前客户端不会自动下载或安装。
-
-`v1.0.4` 已于 2026-11-15 发布，包含便携 ZIP、SHA-256 文件和 `update.json`。
-源码推送与二进制发布分别管理；后续修改源码后仍需运行发布工作流。
-以后迁移仓库需要同时修改 `ProjectRepository.cs`、`Directory.Build.props` 与文档，
-重新构建客户端，并在旧仓库给现有用户提供迁移说明。
+检查更新使用 `src/QuickLook.Next.Core/ProjectRepository.cs` 配置的本仓库 GitHub Releases。
+应用启动约 30 秒后检查一次，常驻时每 24 小时再检查；后台遇到离线或数据错误不会弹窗。
+设置 → 关于仍可手动检查。找到兼容的新版本时，应用提供对应版本的发布页；用户自行下载并运行 Setup。
+元数据校验 HTTPS、仓库、标签、文件名与版本，并限制响应大小和超时。`update.json` 保留已发布便携客户端
+能读取的格式；安装版和便携版在同一个发布页分发。

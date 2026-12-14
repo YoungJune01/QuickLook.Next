@@ -26,7 +26,7 @@ $requiredPatterns = @(
     @('release-payload\.ps1[\s\S]*Get-QuickLookReleasePayload', "Release packaging must use the shared payload enumeration."),
     @('tested-release-build\.json[\s\S]*payloadSchemaVersion[\s\S]*versionPrefix[\s\S]*proof\.commit[\s\S]*Assert-QuickLookReleasePayloadProof', "No-build packaging must verify the proof schema, version, commit, exact payload keys, and hashes."),
     @('Copy-QuickLookReleasePayload[\s\S]*Assert-QuickLookReleasePayloadProof[\s\S]*-ContentRoot\s+\$dist', "The staged dist payload must be copied and revalidated from the shared manifest."),
-    @('if\s*\(-not\s+\$SkipArchive\)', "MSIX staging must be able to skip the unused raw release archive.")
+    @('if\s*\(-not\s+\$SkipArchive\)', "Release staging must be able to skip the unused raw release archive.")
 )
 foreach ($rule in $requiredPatterns) {
     if ($text -notmatch $rule[0]) {

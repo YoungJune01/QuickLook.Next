@@ -43,10 +43,10 @@ foreach ($rule in @(
     @('dotnet\s+test[\s\S]{0,220}--maxcpucount:1', "Host-launching integration test projects must run serially to preserve their hard timeout signal."),
     @('\$packageRequested\s*=\s*\$Package\s+-or\s+\$Install', "Install must imply the shared local packaging path."),
     @('\$packageRequested\s+-and\s+-not\s+\$Test[\s\S]*\$Test\s*=\s*\$true', "Packaging and installing must automatically enable the full test path."),
-    @('if\s*\(\$packageRequested\)[\s\S]*write-tested-release-proof\.ps1[\s\S]*update-local-msix\.ps1[\s\S]*PackageOnly\s*=\s*-not\s+\[bool\]\$Install', "Packaging must reuse tested outputs without requiring installation."),
-    @('checked-invocation\.ps1[\s\S]*Invoke-CheckedScript[\s\S]*update-local-msix\.ps1', "Local build orchestration must fail closed on child scripts."),
-    @('elseif\s*\(\$Package\)[\s\S]*MSIX version:[\s\S]*Installer:', "Package-only builds must print both artifact paths and the four-part MSIX version."),
-    @('No MSIX was created; pass -Package to package or -Install', "Normal local builds must state that packaging and installation are opt-in.")
+    @('if\s*\(\$packageRequested\)[\s\S]*write-tested-release-proof\.ps1[\s\S]*package-windows-release\.ps1', "Packaging must reuse tested outputs without requiring installation."),
+    @('checked-invocation\.ps1[\s\S]*Invoke-CheckedScript[\s\S]*package-windows-release\.ps1', "Local build orchestration must fail closed on child scripts."),
+    @('if\s*\(\$packageRequested\)[\s\S]*Installer:[\s\S]*if\s*\(\$Install\)[\s\S]*Start-Process', "Package-only builds print the installer; only explicit Install launches setup."),
+    @('No installer was created; pass -Package to package or -Install', "Normal local builds must state that packaging and installation are opt-in.")
 )) {
     if (($entryText + "`n" + $workflowText) -notmatch $rule[0]) {
         throw $rule[1]

@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow : Window
     private bool _resizePending;
     private bool _diagnosticsBusy;
     private bool _updateCheckBusy;
+    private string? _updateReleaseUrl;
     private bool _closed;
     private CancellationTokenSource? _updateCheckCts;
     private bool _autoStartBusy = true;
@@ -380,7 +381,7 @@ public sealed partial class SettingsWindow : Window
     }
 
     private void OnGitHubClick(object sender, RoutedEventArgs e) => OpenUrl(RepositoryUrl);
-    private void OnReleasesClick(object sender, RoutedEventArgs e) => OpenUrl(RepositoryUrl + "/releases");
+    private void OnReleasesClick(object sender, RoutedEventArgs e) => OpenUrl(_updateReleaseUrl ?? ProjectRepository.ReleasesUrl);
     private void OnHelpClick(object sender, RoutedEventArgs e) => WelcomeWindow.Show(_resolveIconPath);
 
     private void OnRetryHookClick(object sender, RoutedEventArgs e)
@@ -409,6 +410,22 @@ public sealed partial class SettingsWindow : Window
             : Visibility.Visible;
     }
 
+    internal void ShowAvailableUpdate(UpdateMetadata metadata)
+    {
+        if (_closed || _updateCheckBusy) return;
+        SetAvailableUpdate(metadata);
+        QueueResizeToContent();
+    }
+
+    private void SetAvailableUpdate(UpdateMetadata metadata)
+    {
+        _updateReleaseUrl = metadata.ReleasePageUrl;
+        UpdateInfo.Severity = InfoBarSeverity.Informational;
+        UpdateInfo.Title = UiStrings.UpdateAvailableTitle;
+        UpdateInfo.Message = UiStrings.Format(UiStrings.UpdateAvailableMessageFormat, metadata.VersionText, ApplicationVersion.Current);
+        UpdateInfo.IsOpen = true;
+    }
+
     private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
     {
         if (_updateCheckBusy || _closed) return;
@@ -418,6 +435,7 @@ public sealed partial class SettingsWindow : Window
         CheckUpdatesButton.IsEnabled = false;
         CheckUpdatesButtonText.Text = UiStrings.SettingsCheckingForUpdates;
         UpdateInfo.IsOpen = false;
+        _updateReleaseUrl = null;
         try
         {
             UpdateMetadata metadata = await UpdateChecker.CheckAsync(cancellation.Token);
@@ -428,9 +446,14 @@ public sealed partial class SettingsWindow : Window
             UpdateInfo.Severity = InfoBarSeverity.Success;
             if (comparison < 0)
             {
-                UpdateInfo.Severity = InfoBarSeverity.Informational;
-                UpdateInfo.Title = UiStrings.UpdateAvailableTitle;
-                UpdateInfo.Message = UiStrings.Format(UiStrings.UpdateAvailableMessageFormat, metadata.VersionText, ApplicationVersion.Current);
+                if (metadata.SupportsWindowsBuild(Environment.OSVersion.Version.Build))
+                    SetAvailableUpdate(metadata);
+                else
+                {
+                    UpdateInfo.Severity = InfoBarSeverity.Warning;
+                    UpdateInfo.Title = UiStrings.UpdateAvailableTitle;
+                    UpdateInfo.Message = UiStrings.Format(UiStrings.UpdateWindowsRequiredFormat, metadata.VersionText, metadata.MinimumWindowsBuild);
+                }
             }
             else if (comparison == 0)
             {
@@ -447,7 +470,7 @@ public sealed partial class SettingsWindow : Window
         catch (OperationCanceledException) when (_closed)
         {
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException or FormatException or System.Text.Json.JsonException)
+        catch (Exception ex) when (UpdateChecker.IsCheckFailure(ex))
         {
             DiagLog.Write("Settings", "update check failed: " + ex.GetType().Name);
             if (_closed) return;

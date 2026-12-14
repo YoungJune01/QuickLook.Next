@@ -31,8 +31,8 @@ function ConvertTo-VersionParts([string]$Value) {
     if ($normalized -notmatch '^(\d+)\.(\d+)\.(\d+)$') {
         if ($normalized -match '^(\d+)\.(\d+)\.(\d+)\.(\d+)$') {
             $semanticVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
-            throw ("Version must use semantic X.Y.Z format; the MSIX fourth " +
-                "component is assigned automatically. Use '$semanticVersion' " +
+            throw ("Version must use semantic X.Y.Z format; a fourth " +
+                "component is not supported. Use '$semanticVersion' " +
                 "instead of '$Value'.")
         }
         throw "Version must use semantic X.Y.Z format. Current value: '$Value'"
@@ -43,7 +43,7 @@ function ConvertTo-VersionParts([string]$Value) {
         [int]::Parse($Matches[3], [Globalization.CultureInfo]::InvariantCulture)
     )
     if ($parts | Where-Object { $_ -lt 0 -or $_ -gt 65535 }) {
-        throw "Version components must remain in the MSIX range 0..65535."
+        throw "Version components must remain in the Windows file version range 0..65535."
     }
     return $parts
 }

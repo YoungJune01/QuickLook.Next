@@ -213,6 +213,8 @@
   <data name="SettingsViewReleases" xml:space="preserve"><value>View releases</value></data>
   <data name="SettingsCheckForUpdates" xml:space="preserve"><value>Check for updates</value></data>
   <data name="SettingsCheckingForUpdates" xml:space="preserve"><value>Checking for updates...</value></data>
+  <data name="UpdateTrayMessageFormat" xml:space="preserve"><value>Version {0} is available. Open Settings → About to download it.</value></data>
+  <data name="UpdateWindowsRequiredFormat" xml:space="preserve"><value>Version {0} requires Windows build {1} or later.</value></data>
   <data name="UpdateAvailableTitle" xml:space="preserve"><value>Update available</value></data>
   <data name="UpdateAvailableMessageFormat" xml:space="preserve"><value>QuickLook Next {0} is available. You are using {1}. Use View releases to download it.</value></data>
   <data name="UpdateUpToDateTitle" xml:space="preserve"><value>You're up to date</value></data>

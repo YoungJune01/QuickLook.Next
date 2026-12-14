@@ -78,11 +78,9 @@ foreach ($size in $sizes) {
     }
 }
 
-$manifestPath = Join-Path $Root "packaging\AppxManifest.xml"
-[xml]$manifest = Get-Content -LiteralPath $manifestPath -Raw
-$visualElements = $manifest.Package.Applications.Application.VisualElements
-if ($visualElements.BackgroundColor -ne "transparent") {
-    throw "The packaged app icon background must remain transparent."
+$setup = Get-Content -LiteralPath (Join-Path $Root 'packaging/QuickLook.Next.iss') -Raw
+if ($setup -notmatch '(?m)^SetupIconFile=.*QuickLookNext\.ico$') {
+    throw "The setup wizard must use the standard app icon."
 }
 
 $mainWindowPath = Join-Path $Root "src\QuickLook.Next.App\MainWindow.xaml.cs"

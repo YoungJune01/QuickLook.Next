@@ -27,8 +27,8 @@ try {
     catch {
         $rejected = $true
         if ($_.Exception.Message -notmatch
-            'MSIX fourth component is assigned automatically') {
-            throw "A four-part VERSION must explain the automatic MSIX revision."
+            'fourth component is not supported') {
+            throw "A four-part VERSION must explain the expected version format."
         }
     }
     if (-not $rejected) {

@@ -248,6 +248,8 @@
   <data name="SettingsCheckingForUpdates" xml:space="preserve">
     <value>正在檢查更新……</value>
   </data>
+  <data name="UpdateTrayMessageFormat" xml:space="preserve"><value>版本 {0} 已發佈。請開啟「設定 → 關於」前往下載。</value></data>
+  <data name="UpdateWindowsRequiredFormat" xml:space="preserve"><value>版本 {0} 需要 Windows 組建 {1} 或更新版本。</value></data>
   <data name="UpdateAvailableTitle" xml:space="preserve">
     <value>有可用更新</value>
   </data>

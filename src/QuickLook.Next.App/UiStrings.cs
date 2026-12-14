@@ -132,6 +132,8 @@ internal static class UiStrings
     public static string SettingsViewReleases => Get(nameof(SettingsViewReleases));
     public static string SettingsCheckForUpdates => Get(nameof(SettingsCheckForUpdates));
     public static string SettingsCheckingForUpdates => Get(nameof(SettingsCheckingForUpdates));
+    public static string UpdateTrayMessageFormat => Get(nameof(UpdateTrayMessageFormat));
+    public static string UpdateWindowsRequiredFormat => Get(nameof(UpdateWindowsRequiredFormat));
     public static string UpdateAvailableTitle => Get(nameof(UpdateAvailableTitle));
     public static string UpdateAvailableMessageFormat => Get(nameof(UpdateAvailableMessageFormat));
     public static string UpdateUpToDateTitle => Get(nameof(UpdateUpToDateTitle));

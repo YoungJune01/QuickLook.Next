@@ -68,7 +68,7 @@ internal sealed class TrayIconManager
         Shell_NotifyIcon(NIM_MODIFY, ref data);
     }
 
-    public void ShowBalloon(string title, string message)
+    public void ShowBalloon(string title, string message, bool informational = false)
     {
         if (!_trayIconAdded)
             return;
@@ -77,7 +77,7 @@ internal sealed class TrayIconManager
         data.uFlags |= NIF_INFO;
         data.szInfoTitle = title;
         data.szInfo = message;
-        data.dwInfoFlags = NIIF_WARNING;
+        data.dwInfoFlags = informational ? NIIF_INFO : NIIF_WARNING;
         Shell_NotifyIcon(NIM_MODIFY, ref data);
     }
 
@@ -289,6 +289,7 @@ internal sealed class TrayIconManager
     private const uint NIF_ICON = 0x00000002;
     private const uint NIF_TIP = 0x00000004;
     private const uint NIF_INFO = 0x00000010;
+    private const uint NIIF_INFO = 0x00000001;
     private const uint NIIF_WARNING = 0x00000002;
     private const uint WM_APP = 0x8000;
     private const uint WM_TRAYICON = WM_APP + 101;

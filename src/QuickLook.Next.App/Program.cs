@@ -35,6 +35,11 @@ public static class Program
             Environment.ExitCode = PortableStorageSmoke.Run();
             return;
         }
+        if (args is ["--smoke-installed"])
+        {
+            Environment.ExitCode = PortableStorageSmoke.RunInstalled();
+            return;
+        }
         _ = SetProcessDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
         AppStartupTiming.Start();
         if (args is ["--restricted-host-probe-child", var allowedProbeRoot, var deniedProbeRoot, var deniedProfileRoot, var probePipeName])
@@ -239,7 +244,11 @@ public static class Program
                 Environment.ExitCode = 0;
             }
             catch (System.ComponentModel.Win32Exception ex) { Environment.ExitCode = 1000 + ex.NativeErrorCode; }
-            catch { Environment.ExitCode = 28; }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex);
+                Environment.ExitCode = 28;
+            }
             finally { supervisor.Stop(); }
             return;
         }

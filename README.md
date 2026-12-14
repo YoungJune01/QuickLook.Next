@@ -17,6 +17,21 @@ preview window and About page identify the YoungJune01 edition.
 
 ## Download and use
 
+### Installed edition
+
+Download `QuickLook.Next-Setup-<version>-win-x64.exe` from this repository's
+Releases and run it. Setup installs for the current user without requiring a
+certificate or a separate .NET installation. Windows may warn about an unsigned app.
+Choose English or Simplified Chinese, then choose an installation folder. Upgrades
+default to the existing folder and can close the running copy when you confirm the
+prompt. Your settings are preserved. Uninstall from Windows Settings → Apps.
+
+QuickLook Next checks GitHub for updates shortly after startup and daily while
+running. You can also check in Settings → About. The app only notifies you;
+it does not download or install anything automatically.
+
+### Portable edition
+
 Download `QuickLook.Next-<version>-portable-win-x64.zip` from this repository's
 [Releases](https://github.com/YoungJune01/QuickLook.Next/releases), extract the
 complete ZIP to a writable local folder, and run `Start.cmd`. Exit other
@@ -27,15 +42,14 @@ Maintainer copies are collected in **`QuickLook.Next-Releases/`** beside the sou
 folder. Its **`Start.cmd`** launches the current saved version. Each `vX.Y.Z/` folder
 contains the ZIP, SHA-256 checksum and extracted package. See [release management](docs/github-release.md).
 
-Settings → About → Check for updates reads this repository's release feed.
-It reports available versions; download and replacement are manual. To update,
-exit the old copy, extract the new ZIP to a new folder, and copy the old `Data/`
-to preserve settings. Disable the old folder's startup entry before moving it,
-then enable startup in the new copy if desired. See [portable use](docs/portable.md).
+To update a portable copy, exit the old copy, extract the new ZIP to a new
+folder, and copy the old `Data/` to preserve settings. Disable the old folder's
+startup entry before moving it, then enable startup in the new copy if desired.
+See [portable use](docs/portable.md).
 
 ## Features and controls
 
-- Images and animations, PDF, approximate DOCX/XLS/XLSX/PPTX layouts.
+- Images and animations, PDF, approximate DOCX/XLS/XLSX/PPTX layouts, and text-only Word 97?2003 DOC previews.
 - Text, code, Markdown, CSV/TSV, SQLite, archives, packages, and folders.
 - System-supported audio/video, fonts, certificates, executables, mail, and ebooks.
 - Cloud-download consent, cancellation, bounded parsing, and isolated preview hosts.

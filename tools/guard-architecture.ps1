@@ -3183,10 +3183,6 @@ $previewErrorDiagnosticsUiTest = Join-Path $PSScriptRoot "test-preview-error-dia
 Invoke-CheckedScript -Path $previewErrorDiagnosticsUiTest -Arguments @{ Root = $Root } `
     -FailureMessage "Preview error diagnostics UI guard failed"
 
-$packMsixVersionTest = Join-Path $PSScriptRoot "test-pack-msix-version.ps1"
-Invoke-CheckedScript -Path $packMsixVersionTest -Arguments @{ Root = $Root } `
-    -FailureMessage "MSIX version tests failed"
-
 $packReleaseFailFastTest = Join-Path $PSScriptRoot "test-pack-release-failfast.ps1"
 Invoke-CheckedScript -Path $packReleaseFailFastTest -Arguments @{ Root = $Root } `
     -FailureMessage "Release fail-fast tests failed"
@@ -3200,15 +3196,14 @@ $releaseWorkflowTest = Join-Path $PSScriptRoot "test-release-workflows.ps1"
 Invoke-CheckedScript -Path $releaseWorkflowTest -Arguments @{ Root = $Root } `
     -FailureMessage "Release workflow tests failed"
 
+Invoke-CheckedScript -Path (Join-Path $PSScriptRoot 'test-installer-contract.ps1') -Arguments @{ Root = $Root } `
+    -FailureMessage 'Windows EXE installer contract tests failed'
+
 Invoke-CheckedScript -Path (Join-Path $PSScriptRoot 'test-portable-update-metadata.ps1') `
     -FailureMessage 'Portable update metadata tests failed'
 
 Invoke-CheckedScript -Path (Join-Path $PSScriptRoot 'test-save-portable-release.ps1') `
     -FailureMessage 'Portable release storage tests failed'
-
-$installerScriptTest = Join-Path $PSScriptRoot "test-installer-script.ps1"
-Invoke-CheckedScript -Path $installerScriptTest `
-    -FailureMessage "Installer script guard failed"
 
 $setVersionWorkflowTest = Join-Path $PSScriptRoot "test-set-version.ps1"
 Invoke-CheckedScript -Path $setVersionWorkflowTest -Arguments @{ Root = $Root } `
@@ -3226,18 +3221,6 @@ Invoke-CheckedScript -Path $localBuildWorkflowTest -Arguments @{ Root = $Root } 
 $nativeMsbuildDependencyTest = Join-Path $PSScriptRoot "test-native-msbuild-dependency.ps1"
 Invoke-CheckedScript -Path $nativeMsbuildDependencyTest -Arguments @{ Root = $Root } `
     -FailureMessage "Native MSBuild dependency tests failed"
-
-$localMsixVersionTest = Join-Path $PSScriptRoot "test-local-msix-version.ps1"
-Invoke-CheckedScript -Path $localMsixVersionTest -Arguments @{ Root = $Root } `
-    -FailureMessage "Local MSIX version tests failed"
-
-$formalMsixVersionTest = Join-Path $PSScriptRoot "test-formal-msix-version.ps1"
-Invoke-CheckedScript -Path $formalMsixVersionTest -Arguments @{ Root = $Root } `
-    -FailureMessage "Formal MSIX version tests failed"
-
-$localMsixUpdateTest = Join-Path $PSScriptRoot "test-local-msix-update.ps1"
-Invoke-CheckedScript -Path $localMsixUpdateTest -Arguments @{ Root = $Root } `
-    -FailureMessage "Local MSIX update tests failed"
 
 $taskbarIconAssetTest = Join-Path $PSScriptRoot "test-taskbar-icon-assets.ps1"
 Invoke-CheckedScript -Path $taskbarIconAssetTest -Arguments @{ Root = $Root } `

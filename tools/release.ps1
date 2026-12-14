@@ -2,10 +2,6 @@ param(
     [string]$ExpectedVersion = "",
     [string]$VersionPrefix = "",
     [string]$VersionSuffix = "",
-    [string]$PackageIdentityName = "",
-    [string]$CertificatePath = "",
-    [string]$CertificatePassword = "",
-    [switch]$CreateDevelopmentCertificate,
     [switch]$SkipSystemImageSmoke,
     [switch]$SkipPackage
 )
@@ -17,25 +13,6 @@ $version = if ($VersionPrefix) { $VersionPrefix } else { (Get-Content -LiteralPa
 if ($ExpectedVersion -and $ExpectedVersion.TrimStart("v") -ne $version) {
     throw "ExpectedVersion and VersionPrefix resolve to different releases."
 }
-$localSigningDirectory = Join-Path $root ".signing"
-$localCertificatePath = Join-Path $localSigningDirectory "QuickLook.Next-Release.pfx"
-if ($CreateDevelopmentCertificate) {
-    if (-not (Test-Path -LiteralPath $localCertificatePath)) {
-        throw "Release signing is not initialized. Run ./tools/setup-release-signing.ps1 -ConfigureGitHub once."
-    }
-    Write-Warning "-CreateDevelopmentCertificate is deprecated; reusing the fixed release certificate."
-    $CreateDevelopmentCertificate = $false
-}
-if (-not $CertificatePath) {
-    $CertificatePath = $localCertificatePath
-}
-if (-not $CertificatePassword) {
-    $passwordPath = Join-Path $localSigningDirectory "QuickLook.Next-Release.password"
-    if (Test-Path -LiteralPath $passwordPath) {
-        $CertificatePassword = (Get-Content -LiteralPath $passwordPath -Raw).Trim()
-    }
-}
-
 Invoke-CheckedScript -Path (Join-Path $PSScriptRoot "test-release-version.ps1") `
     -Arguments @{ ExpectedVersion = $version } `
     -FailureMessage "Release version test failed"
@@ -70,12 +47,6 @@ if ($LASTEXITCODE -ne 0) { throw "Native release build failed." }
 Write-Host "== building and testing solution ==" -ForegroundColor Cyan
 $versionProperties = @("/p:VersionPrefix=$version")
 if ($VersionSuffix) { $versionProperties += "/p:VersionSuffix=$VersionSuffix" }
-if ($PackageIdentityName) {
-    if ($PackageIdentityName -notmatch '^[A-Za-z0-9.-]{3,50}$') {
-        throw "PackageIdentityName must contain only identity-safe characters."
-    }
-    $versionProperties += "/p:ProjectPriIndexName=$PackageIdentityName"
-}
 dotnet build (Join-Path $root "QuickLook.Next.slnx") -c Release --no-restore @versionProperties
 if ($LASTEXITCODE -ne 0) { throw "Solution build failed." }
 dotnet test (Join-Path $root "QuickLook.Next.slnx") -c Release `
@@ -90,26 +61,19 @@ Invoke-CheckedScript -Path (Join-Path $PSScriptRoot "write-tested-release-proof.
     } `
     -FailureMessage "Writing the tested release proof failed" | Out-Null
 
+Invoke-CheckedScript -Path (Join-Path $PSScriptRoot "guard-architecture.ps1") `
+    -Arguments @{
+        Root = $root
+        SkipSystemImageSmoke = [bool]$SkipSystemImageSmoke
+    } `
+    -FailureMessage "Architecture guard failed"
+
 if (-not $SkipPackage) {
-    Invoke-CheckedScript -Path (Join-Path $PSScriptRoot "pack-msix.ps1") `
-        -Arguments @{
-            VersionPrefix = $version
-            VersionSuffix = $VersionSuffix
-            CertificatePath = $CertificatePath
-            CertificatePassword = $CertificatePassword
-            SkipBuild = $true
-            CreateDevelopmentCertificate = [bool]$CreateDevelopmentCertificate
-            SkipSystemImageSmoke = [bool]$SkipSystemImageSmoke
-        } `
-        -FailureMessage "MSIX packaging failed"
-}
-else {
-    Invoke-CheckedScript -Path (Join-Path $PSScriptRoot "guard-architecture.ps1") `
-        -Arguments @{
-            Root = $root
-            SkipSystemImageSmoke = [bool]$SkipSystemImageSmoke
-        } `
-        -FailureMessage "Architecture guard failed"
+    if ($VersionSuffix -or $version -cne (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()) {
+        throw 'Windows release packaging requires the stable version in VERSION.'
+    }
+    Invoke-CheckedScript -Path (Join-Path $PSScriptRoot 'package-windows-release.ps1') `
+        -FailureMessage 'Windows release packaging failed'
 }
 
 Write-Host "Release $version passed all checks." -ForegroundColor Green

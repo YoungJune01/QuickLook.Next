@@ -8,6 +8,10 @@ public sealed record UpdateMetadata(
     int MinimumWindowsBuild,
     DateTimeOffset PublishedAt)
 {
+    public string ReleasePageUrl => $"{ProjectRepository.ReleasesUrl}/tag/v{VersionText}";
+
+    public bool SupportsWindowsBuild(int build) => build >= MinimumWindowsBuild;
+
     public static UpdateMetadata Parse(ReadOnlyMemory<byte> utf8)
     {
         try
@@ -39,8 +43,9 @@ public sealed record UpdateMetadata(
         if (schema != 1 || channel != "stable" || architecture != "x64" || minimumWindowsBuild <= 0)
             throw new FormatException("Unsupported update metadata.");
         if (!ReleaseVersion.TryParse(versionText, out ReleaseVersion? version)
+            || versionText.Any(static character => !char.IsAsciiDigit(character) && character != '.')
             || tag != "v" + versionText
-            || (file != $"QuickLook.Next-Installer-{versionText}-win-x64.zip"
+            || (file != $"QuickLook.Next-Setup-{versionText}-win-x64.exe"
                 && file != $"QuickLook.Next-{versionText}-portable-win-x64.zip")
             || sha256.Length != 64
             || sha256.Any(static character => !Uri.IsHexDigit(character))

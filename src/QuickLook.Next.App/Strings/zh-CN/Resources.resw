@@ -85,6 +85,8 @@
   <data name="SettingsViewReleases" xml:space="preserve"><value>查看发布版本</value></data>
   <data name="SettingsCheckForUpdates" xml:space="preserve"><value>检查更新</value></data>
   <data name="SettingsCheckingForUpdates" xml:space="preserve"><value>正在检查更新...</value></data>
+  <data name="UpdateTrayMessageFormat" xml:space="preserve"><value>版本 {0} 已发布。请打开“设置 → 关于”前往下载。</value></data>
+  <data name="UpdateWindowsRequiredFormat" xml:space="preserve"><value>版本 {0} 需要 Windows 内部版本 {1} 或更高版本。</value></data>
   <data name="UpdateAvailableTitle" xml:space="preserve"><value>有可用更新</value></data>
   <data name="UpdateAvailableMessageFormat" xml:space="preserve"><value>QuickLook Next {0} 已发布。当前版本为 {1}。请使用“查看发布版本”下载。</value></data>
   <data name="UpdateUpToDateTitle" xml:space="preserve"><value>已是最新版本</value></data>

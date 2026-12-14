@@ -5,36 +5,98 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: stable-release
   cancel-in-progress: false
 
 jobs:
   package:
-    # Accumulate normal feat/fix commits locally, then push one release: commit to publish them.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:'))
     runs-on: windows-2025
-    environment: release
-    timeout-minutes: 60
-    permissions:
-      contents: read
+    timeout-minutes: 75
     outputs:
-      version: ${{ steps.package.outputs.version }}
-      tag: ${{ steps.package.outputs.tag }}
-      artifact-name: ${{ steps.package.outputs.artifact-name }}
-      msix-version: ${{ steps.package.outputs.msix-version }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - name: Package stable release
-        id: package
-        uses: ./.github/actions/package-release
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
-          channel: stable
-          release-pfx-base64: ${{ secrets.QUICKLOOK_RELEASE_PFX_BASE64 }}
-          release-pfx-password: ${{ secrets.QUICKLOOK_RELEASE_PFX_PASSWORD }}
+          dotnet-version: 10.0.302
+
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+        with:
+          toolchain: 1.96.0
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Validate the new release version
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Get-Content -LiteralPath VERSION -Raw).Trim()
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'VERSION must use semantic X.Y.Z format.'
+          }
+          $latest = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify the current GitHub release version.' }
+          $tags = @(git tag --list 'v[0-9]*')
+          if ($LASTEXITCODE -ne 0) { throw 'Could not enumerate release tags.' }
+          foreach ($tag in @($tags; $latest)) {
+            if ($tag -match '^v([0-9]+\.[0-9]+\.[0-9]+)$' -and [version]$Matches[1] -ge [version]$version) {
+              throw "Bump VERSION before publishing: $tag already exists or is newer."
+            }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Check NuGet vulnerabilities
+        shell: pwsh
+        run: ./tools/test-nuget-vulnerabilities.ps1
+
+      - name: Audit Rust dependencies
+        shell: pwsh
+        run: |
+          cargo install cargo-audit --version 0.22.2 --locked --force
+          if ($LASTEXITCODE -ne 0) { throw 'Installing cargo-audit failed.' }
+          cargo audit --file native/Cargo.lock
+          if ($LASTEXITCODE -ne 0) { throw 'Rust dependency audit failed.' }
+
+      - name: Prepare pinned Inno Setup compiler
+        shell: pwsh
+        run: |
+          $compiler = ./tools/install-inno-compiler.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'quicklook-inno')
+          "INNO_ISCC=$compiler" >> $env:GITHUB_ENV
+
+      - name: Build, test and package Windows release
+        shell: pwsh
+        run: ./tools/release.ps1 -SkipSystemImageSmoke
+
+      - name: Smoke test Setup and generate GitHub update feed
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./tools/test-installer-smoke.ps1 -InstallerPath "artifacts/QuickLook.Next-Setup-$env:RELEASE_VERSION-win-x64.exe"
+          # Keep the existing portable schema so already-distributed clients can still detect the new release.
+          ./tools/new-portable-update-metadata.ps1 -PackageDirectory "artifacts/QuickLook.Next-$env:RELEASE_VERSION-portable-win-x64" `
+            -Repository $env:GITHUB_REPOSITORY -OutputPath artifacts/update.json
+
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: windows-release
+          path: |
+            artifacts/QuickLook.Next-Setup-*-win-x64.exe
+            artifacts/QuickLook.Next-Setup-*-win-x64.exe.sha256
+            artifacts/QuickLook.Next-*-portable-win-x64.zip
+            artifacts/QuickLook.Next-*-portable-win-x64.zip.sha256
+            artifacts/update.json
+          if-no-files-found: error
 
   publish:
     needs: package
@@ -44,39 +106,61 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: ${{ needs.package.outputs.artifact-name }}
+          name: windows-release
           path: artifacts
 
-      - name: Revalidate downloaded installer
+      - name: Verify downloaded Windows assets against checksums and feed
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.package.outputs.version }}
         run: |
-          ./tools/test-release-artifacts.ps1 `
-            -InstallerPath (Get-Item artifacts/QuickLook.Next-Installer-*.zip).FullName `
-            -ChecksumPath (Get-Item artifacts/QuickLook.Next-Installer-*.zip.sha256).FullName `
-            -ExpectedMsixVersion "${{ needs.package.outputs.msix-version }}" `
-            -ExpectedCertificatePath packaging/QuickLook.Next-Release.cer
+          $installer = "artifacts/QuickLook.Next-Setup-$env:RELEASE_VERSION-win-x64.exe"
+          $archive = "artifacts/QuickLook.Next-$env:RELEASE_VERSION-portable-win-x64.zip"
+          foreach ($asset in @($installer, $archive)) {
+            $name = [IO.Path]::GetFileName($asset)
+            $hash = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ((Get-Content -LiteralPath "$asset.sha256" -Raw).Trim() -cne "$hash  $name") {
+              throw "Checksum mismatch for $name."
+            }
+          }
+          $metadata = Get-Content -LiteralPath artifacts/update.json -Raw | ConvertFrom-Json
+          $tag = "v$env:RELEASE_VERSION"
+          if ($metadata.version -cne $env:RELEASE_VERSION -or $metadata.tag -cne $tag -or
+              $metadata.channel -cne 'stable' -or $metadata.architecture -cne 'x64' -or
+              $metadata.sha256 -cne $hash -or $metadata.file -cne $name -or
+              $metadata.downloadUrl -cne "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$name") {
+            throw 'Downloaded update metadata does not match the release.'
+          }
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            artifacts/QuickLook.Next-Installer-*.zip
-            artifacts/QuickLook.Next-Installer-*.zip.sha256
-            artifacts/*.spdx.json
-            artifacts/release/*.json
+            artifacts/QuickLook.Next-Setup-*-win-x64.exe
+            artifacts/QuickLook.Next-*-portable-win-x64.zip
+            artifacts/update.json
 
-      - uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228 # v3.0.2
-        with:
-          tag_name: ${{ needs.package.outputs.tag }}
-          name: QuickLook Next ${{ needs.package.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          body_path: artifacts/release-notes.md
-          fail_on_unmatched_files: true
-          files: |
-            artifacts/QuickLook.Next-Installer-*.zip
-            artifacts/QuickLook.Next-Installer-*.zip.sha256
-            artifacts/*.spdx.json
-            artifacts/release/*.json
+      - name: Upload draft assets and publish as latest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          $installer = "artifacts/QuickLook.Next-Setup-$env:RELEASE_VERSION-win-x64.exe"
+          $archive = "artifacts/QuickLook.Next-$env:RELEASE_VERSION-portable-win-x64.zip"
+          $tag = "v$env:RELEASE_VERSION"
+          $notes = @'
+          Windows x64 安装版：运行 Setup.exe，选择语言和安装目录；覆盖升级时可按提示自动关闭正在运行的旧版。
+          便携版：下载 ZIP，完整解压后运行 Start.cmd；更新时先退出旧版，将旧版 Data 复制到新目录。
+          应用通过 GitHub 检查更新，不会自动下载或安装。
+
+          Independently maintained by YoungJune01. Thanks to SherlockChiang and upstream contributors.
+          '@
+          $notes | Set-Content -LiteralPath artifacts/release-notes.md -Encoding utf8
+          gh release create $tag $installer "$installer.sha256" $archive "$archive.sha256" artifacts/update.json `
+            --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft `
+            --title "QuickLook Next $env:RELEASE_VERSION (YoungJune01 Edition)" --notes-file artifacts/release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw 'Creating the release draft or uploading assets failed.' }
+          gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Publishing the verified release draft failed.' }

@@ -7,6 +7,9 @@ internal static class UpdateChecker
     private static readonly Uri FeedUri = new(ProjectRepository.UpdateFeedUrl);
     private const int MaxResponseBytes = 16 * 1024;
 
+    public static bool IsCheckFailure(Exception ex)
+        => ex is HttpRequestException or OperationCanceledException or IOException or InvalidDataException or FormatException;
+
     public static async Task<UpdateMetadata> CheckAsync(CancellationToken cancellationToken)
     {
         using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };

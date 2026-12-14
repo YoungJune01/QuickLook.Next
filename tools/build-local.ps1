@@ -30,7 +30,7 @@ if ($packageRequested -and $VersionSuffix) {
 $localAction = if ($Install) { "Install" } else { "Package" }
 if ($packageRequested -and -not $Test) {
     Write-Host (
-        "$localAction requested: enabling Rust and .NET tests before signing.") `
+        "$localAction requested: enabling Rust and .NET tests before packaging.") `
         -ForegroundColor DarkGray
     $Test = $true
 }
@@ -98,7 +98,7 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw "Solution tests failed." }
 }
 
-$localPackageVersion = ""
+$installerPath = ""
 if ($packageRequested) {
     Invoke-CheckedScript -Path (Join-Path $PSScriptRoot "write-tested-release-proof.ps1") `
         -Arguments @{
@@ -107,15 +107,13 @@ if ($packageRequested) {
             VersionSuffix = $VersionSuffix
         } `
         -FailureMessage "Writing the local tested-build proof failed" | Out-Null
-    $localPackageVersion = @(
-        Invoke-CheckedScript -Path (Join-Path $PSScriptRoot "update-local-msix.ps1") `
-            -Arguments @{
-                Root = $Root
-                VersionPrefix = $resolvedVersion
-                PackageOnly = -not [bool]$Install
-            } `
-            -FailureMessage "Local MSIX update failed"
+    $installerPath = @(
+        Invoke-CheckedScript -Path (Join-Path $PSScriptRoot 'package-windows-release.ps1') `
+            -FailureMessage 'Local installer packaging failed'
     )[-1]
+    if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
+        throw 'Packaging did not produce a Windows installer.'
+    }
 }
 
 $tfm = "net10.0-windows10.0.19041.0\win-x64"
@@ -132,22 +130,14 @@ $displayVersion = if ($VersionSuffix) {
 Write-Host ""
 Write-Host "Local build ready: QuickLook Next $displayVersion" -ForegroundColor Green
 Write-Host "App: $appPath" -ForegroundColor Green
-if ($Install) {
-    Write-Host "Installed MSIX: $localPackageVersion" -ForegroundColor Green
-}
-elseif ($Package) {
-    $msixPath = Join-Path (
-        $Root) "artifacts\QuickLook.Next-$localPackageVersion-win-x64.msix"
-    $installerPath = Join-Path (
-        $Root) "artifacts\QuickLook.Next-Installer-$localPackageVersion-win-x64.zip"
-    Write-Host "MSIX version: $localPackageVersion" -ForegroundColor Green
-    Write-Host "MSIX: $msixPath" -ForegroundColor Green
+if ($packageRequested) {
     Write-Host "Installer: $installerPath" -ForegroundColor Green
+    if ($Install) {
+        # Explicit local interactive install; never suppress setup UI or user consent.
+        $setup = Start-Process -FilePath $installerPath -Wait -PassThru
+        if ($setup.ExitCode -ne 0) { throw "Setup exited with code $($setup.ExitCode)." }
+    }
 }
 else {
-    Write-Host (
-        "No MSIX was created; pass -Package to package or -Install to update it.") `
-        -ForegroundColor DarkGray
+    Write-Host 'No installer was created; pass -Package to package or -Install to open Setup.' -ForegroundColor DarkGray
 }
-Write-Host "Use tools/release.ps1 for formal release packaging." `
-    -ForegroundColor DarkGray

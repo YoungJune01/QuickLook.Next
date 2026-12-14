@@ -55,9 +55,33 @@ internal static class PortableStorageSmoke
         }
     }
 
+    public static int RunInstalled()
+    {
+        try
+        {
+            var app = new DirectoryInfo(AppContext.BaseDirectory);
+            string runtime = Path.Combine(app.Parent!.FullName, "Runtime");
+            if (AppStorage.Current.IsPortable || !Path.GetFullPath(RuntimeEnvironment.GetRuntimeDirectory())
+                .StartsWith(runtime + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Setup did not start with installed storage and the bundled runtime.");
+            WinRT.ComWrappersSupport.InitializeComWrappers();
+            if (UiStrings.AppName == "⟦AppName⟧")
+                throw new InvalidDataException("Installed WinUI resource loading failed.");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            CheckParserAsync(timeout.Token).GetAwaiter().GetResult();
+            CheckRasterAsync(timeout.Token).GetAwaiter().GetResult();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            return 35;
+        }
+    }
+
     private static async Task CheckParserAsync(CancellationToken cancellationToken)
     {
-        string sourcePath = Path.Combine(AppStorage.Current.TemporaryDirectory, "portable-smoke.json");
+        string sourcePath = Path.Combine(AppStorage.Current.TemporaryDirectory, $"deployment-smoke-{Guid.NewGuid():N}.json");
         const string text = "{\"portable\":true}";
         await File.WriteAllTextAsync(sourcePath, text, cancellationToken);
         var supervisor = new ParserHostSupervisor(HostExecutablePath.Resolve(PreviewHostKind.Parser, AppContext.BaseDirectory));

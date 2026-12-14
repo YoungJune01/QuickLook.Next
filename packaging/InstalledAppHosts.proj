@@ -1,0 +1,20 @@
+<Project DefaultTargets="Build">
+  <!-- Regenerate only native .NET apphost launchers; keep the managed assemblies from the tested payload. -->
+  <UsingTask TaskName="Microsoft.NET.Build.Tasks.CreateAppHost"
+             AssemblyFile="$(MSBuildSDKsPath)/Microsoft.NET.Sdk/tools/net10.0/Microsoft.NET.Build.Tasks.dll" />
+  <ItemGroup>
+    <AppHost Include="App/QuickLook.Next.App.exe" RuntimePath="../Runtime" Gui="true" />
+    <AppHost Include="App/QuickLook.Next.ShellBroker.exe" RuntimePath="../Runtime" Gui="true" />
+    <AppHost Include="App/ParserHost/QuickLook.Next.ParserHost.exe" RuntimePath="../../Runtime" Gui="true" />
+    <AppHost Include="App/RasterHost/QuickLook.Next.RasterHost.exe" RuntimePath="../../Runtime" Gui="true" />
+  </ItemGroup>
+  <Target Name="Build">
+    <CreateAppHost AppHostSourcePath="$(AppHostTemplate)"
+                   AppHostDestinationPath="$(PayloadDir)/%(AppHost.Identity)"
+                   AppBinaryName="%(AppHost.Filename).dll"
+                   IntermediateAssembly="$(PayloadDir)/%(AppHost.RelativeDir)%(AppHost.Filename).dll"
+                   WindowsGraphicalUserInterface="%(AppHost.Gui)"
+                   DotNetSearchLocations="AppRelative"
+                   AppRelativeDotNet="%(AppHost.RuntimePath)" />
+  </Target>
+</Project>

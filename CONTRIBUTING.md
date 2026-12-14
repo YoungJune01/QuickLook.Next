@@ -3,7 +3,7 @@
 ## Current Contribution Status
 
 Feature development is currently paused. Bug reports and focused maintenance
-contributions can be tracked in this repository. Portable release instructions
+contributions can be tracked in this repository. Windows release instructions
 are in [docs/github-release.md](docs/github-release.md).
 
 QuickLook Next is licensed under the [MIT License](LICENSE). Bug reports, feature requests, design
@@ -35,12 +35,11 @@ from the repository root:
 ```
 
 `VERSION` is authoritative; `tools/set-version.ps1` synchronizes the native crate manifest and
-`native/Cargo.lock`. `build.ps1` creates local binaries only and does not update an installed MSIX.
-Maintainers with the initialized fixed signing identity may pass `-Package` to enable all tests and
-create signed local artifacts without installation, or explicitly pass `-Install` to package and
-update only the current user's package with an increasing four-part MSIX revision.
-Local revisions occupy `1..32767`; beta and stable packages use higher reserved revisions so a
-formal same-base package can update a local installation.
+`native/Cargo.lock`. `build.ps1` builds binaries without installing anything by default.
+Use `pwsh -File build.ps1 -Package` to test and create the Windows x64 EXE and portable ZIP, or
+`-Install` to run the new installer interactively. Packaging uses the pinned .NET SDK, the
+Visual C++ x64 redistributable files and the Inno Setup compiler (`INNO_ISCC` can point to `ISCC.exe`).
+See [release management](docs/github-release.md) for the GitHub workflow and verification.
 
 The closest local equivalent to pull-request CI is:
 

@@ -1,26 +1,20 @@
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using QuickLook.Next.Core;
-using Windows.ApplicationModel;
 
 namespace QuickLook.Next.App;
 
 /// <summary>
-/// Run-at-login management. Uses the <see cref="StartupTask"/> API for MSIX-packaged deployments
-/// (the only mechanism that works under MSIX registry/filesystem virtualisation). Falls back to
-/// HKCU Run + Startup-folder shortcuts for unpackaged (development) builds.
+/// Run-at-login management for the installer and development builds. Portable mode
+/// manages its own separate opt-in entry.
 /// </summary>
 internal static class AutoStart
 {
-    private const string StartupTaskId = "QuickLookNextStartup";
-
     // ── Unpackaged constants ──
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "QuickLookNext";
     private const string ShortcutName = "QuickLook Next.lnk";
 
-    // ── Packaged detection (cached) ──
-    private static readonly bool _isPackaged = DetectPackaged();
     public static bool IsSupported => !AppStorage.Current.IsPortable || PortableAutoStart.IsSupported;
 
     // ───────────────────────────────────────────── public API ─────────────────────────────────────────────
@@ -33,8 +27,6 @@ internal static class AutoStart
             cancellationToken.ThrowIfCancellationRequested();
             if (AppStorage.Current.IsPortable)
                 return await Task.Run(PortableAutoStart.IsEnabled, cancellationToken).ConfigureAwait(false);
-            if (_isPackaged)
-                return await IsStartupTaskEnabledAsync();
 
             return await Task.Run(IsEnabledUnpackaged, cancellationToken).ConfigureAwait(false);
         }
@@ -59,8 +51,6 @@ internal static class AutoStart
             cancellationToken.ThrowIfCancellationRequested();
             if (AppStorage.Current.IsPortable)
                 return await Task.Run(() => PortableAutoStart.SetEnabled(enabled), cancellationToken).ConfigureAwait(false);
-            if (_isPackaged)
-                return await SetStartupTaskEnabledAsync(enabled);
 
             return await Task.Run(
                 () => SetEnabledUnpackaged(enabled),
@@ -81,9 +71,6 @@ internal static class AutoStart
     {
         // Portable startup is opt-in only; never repair, migrate, or query another copy.
         if (AppStorage.Current.IsPortable) return;
-        // Packaged apps manage their own state via the StartupTask API — no repair needed.
-        if (_isPackaged)
-            return;
 
         try
         {
@@ -95,83 +82,6 @@ internal static class AutoStart
         catch (Exception ex)
         {
             DiagLog.Write("App", "autostart repair failed: " + ex.Message);
-        }
-    }
-
-    // ──────────────────────────────── MSIX StartupTask implementation ────────────────────────────────
-
-    private static bool DetectPackaged()
-    {
-        try
-        {
-            // Accessing Package.Current throws InvalidOperationException when unpackaged.
-            _ = Package.Current.Id;
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static async Task<bool> IsStartupTaskEnabledAsync()
-    {
-        try
-        {
-            var task = await StartupTask.GetAsync(StartupTaskId);
-            return task.State is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
-        }
-        catch (Exception ex)
-        {
-            DiagLog.Write("App", "StartupTask query failed: " + ex.Message);
-            return false;
-        }
-    }
-
-    private static async Task<bool> SetStartupTaskEnabledAsync(bool enabled)
-    {
-        try
-        {
-            var task = await StartupTask.GetAsync(StartupTaskId);
-
-            if (enabled)
-            {
-                if (task.State is StartupTaskState.DisabledByPolicy or StartupTaskState.EnabledByPolicy)
-                {
-                    DiagLog.Write("App", $"StartupTask controlled by policy (state={task.State}); cannot change");
-                    return false;
-                }
-
-                if (task.State is StartupTaskState.Enabled)
-                {
-                    DiagLog.Write("App", "StartupTask already enabled");
-                    return true;
-                }
-
-                var result = await task.RequestEnableAsync();
-                bool ok = result is StartupTaskState.Enabled;
-                DiagLog.Write("App", ok
-                    ? "autostart enabled via StartupTask API"
-                    : $"StartupTask enable request returned: {result}");
-                return ok;
-            }
-            else
-            {
-                if (task.State is StartupTaskState.DisabledByPolicy or StartupTaskState.EnabledByPolicy)
-                {
-                    DiagLog.Write("App", $"StartupTask controlled by policy (state={task.State}); cannot change");
-                    return false;
-                }
-
-                task.Disable();
-                DiagLog.Write("App", "autostart disabled via StartupTask API");
-                return true;
-            }
-        }
-        catch (Exception ex)
-        {
-            DiagLog.Write("App", "StartupTask update failed: " + ex.Message);
-            return false;
         }
     }
 

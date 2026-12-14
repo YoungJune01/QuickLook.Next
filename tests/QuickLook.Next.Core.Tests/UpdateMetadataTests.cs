@@ -36,12 +36,15 @@ public sealed class UpdateMetadataTests
         UpdateMetadata metadata = UpdateMetadata.Parse(Encoding.UTF8.GetBytes(ValidJson));
         Assert.Equal("0.2.18", metadata.VersionText);
         Assert.Equal(17763, metadata.MinimumWindowsBuild);
+        Assert.False(metadata.SupportsWindowsBuild(17762));
+        Assert.True(metadata.SupportsWindowsBuild(17763));
+        Assert.Equal(ProjectRepository.ReleasesUrl + "/tag/v0.2.18", metadata.ReleasePageUrl);
     }
 
     [Fact]
     public void Portable_update_metadata_uses_the_same_pinned_repository()
     {
-        string json = ValidJson.Replace("QuickLook.Next-Installer-0.2.18-win-x64.zip",
+        string json = ValidJson.Replace("QuickLook.Next-Setup-0.2.18-win-x64.exe",
             "QuickLook.Next-0.2.18-portable-win-x64.zip");
         Assert.Equal("0.2.18", UpdateMetadata.Parse(Encoding.UTF8.GetBytes(json)).VersionText);
     }
@@ -58,6 +61,9 @@ public sealed class UpdateMetadataTests
     }
 
     [Theory]
+    [InlineData("0.2.18", "0.2.18-beta.1")]
+    [InlineData("Setup-0.2.18", "Setup-0.2.17")]
+    [InlineData("win-x64.exe", "win-x64.exe?source=other")]
     [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": 2")]
     [InlineData("\"channel\": \"stable\"", "\"channel\": \"beta\"")]
     [InlineData("\"architecture\": \"x64\"", "\"architecture\": \"arm64\"")]
@@ -111,8 +117,8 @@ public sealed class UpdateMetadataTests
           "architecture": "x64",
           "minimumWindowsBuild": 17763,
           "publishedAt": "2026-07-29T00:00:00Z",
-          "downloadUrl": "https://github.com/YoungJune01/QuickLook.Next/releases/download/v0.2.18/QuickLook.Next-Installer-0.2.18-win-x64.zip",
-          "file": "QuickLook.Next-Installer-0.2.18-win-x64.zip",
+          "downloadUrl": "https://github.com/YoungJune01/QuickLook.Next/releases/download/v0.2.18/QuickLook.Next-Setup-0.2.18-win-x64.exe",
+          "file": "QuickLook.Next-Setup-0.2.18-win-x64.exe",
           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         }
         """;
