@@ -13,5 +13,4 @@ Invoke-CheckedScript -Path (Join-Path $PSScriptRoot 'pack-and-test-portable.ps1'
 } -FailureMessage 'Portable packaging and verification failed'
 Invoke-CheckedScript -Path (Join-Path $PSScriptRoot 'pack-installer.ps1') -Arguments @{
     PackageDirectory = (Join-Path $root "artifacts/QuickLook.Next-$version-portable-win-x64")
-    RuntimeRoot = $RuntimeRoot
 } -FailureMessage 'Windows installer packaging failed'

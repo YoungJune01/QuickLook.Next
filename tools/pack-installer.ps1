@@ -2,7 +2,6 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PackageDirectory,
-    [Parameter(Mandatory)][string]$RuntimeRoot,
     [string]$InnoCompiler = $env:INNO_ISCC
 )
 
@@ -27,8 +26,6 @@ if (-not (Test-Path -LiteralPath $InnoCompiler -PathType Leaf)) {
     throw 'Inno Setup compiler is required for packaging. Install it or set INNO_ISCC to ISCC.exe.'
 }
 $compiler = (Resolve-Path -LiteralPath $InnoCompiler).Path
-$template = Join-Path $RuntimeRoot "packs/Microsoft.NETCore.App.Host.win-x64/$($manifest.dotnetRuntime)/runtimes/win-x64/native/apphost.exe"
-if (-not (Test-Path -LiteralPath $template -PathType Leaf)) { throw 'Pinned SDK apphost template is missing.' }
 
 $output = Join-Path $root 'artifacts'
 $installer = Join-Path $output "QuickLook.Next-Setup-$version-win-x64.exe"
@@ -51,7 +48,7 @@ try {
         }
     }
     dotnet msbuild (Join-Path $root 'packaging/InstalledAppHosts.proj') -nologo -verbosity:minimal `
-        "-p:AppHostTemplate=$template" "-p:PayloadDir=$stage" | Out-Host
+        "-p:PayloadDir=$stage" | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Generating installed apphosts failed.' }
     & $compiler "/DReleaseVersion=$version" "/DPayloadDir=$stage" "/DOutputDir=$stage" (Join-Path $root 'packaging/QuickLook.Next.iss') | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }

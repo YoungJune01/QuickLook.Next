@@ -21,4 +21,9 @@ if ($appHosts -notmatch 'DotNetSearchLocations="AppRelative"' -or
     ([regex]::Matches($appHosts, 'RuntimePath="(?:\.\./){1,2}Runtime"')).Count -ne 4) {
     throw 'Installed App and all three hosts must use the app-local .NET runtime.'
 }
+if ($appHosts -notmatch 'Microsoft\.NETCoreSdk\.BundledVersions\.props' -or
+    $appHosts -notmatch 'InstallerAppHostPack\.AppHostPackVersion' -or
+    $pack -match 'AppHostTemplate') {
+    throw 'Installer apphosts must use the SDK pack version, independent of the bundled runtime patch.'
+}
 Write-Host 'Windows installer contract guard passed.' -ForegroundColor Green

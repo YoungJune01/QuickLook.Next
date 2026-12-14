@@ -1,4 +1,5 @@
 <Project DefaultTargets="Build">
+  <Import Project="$(MSBuildSDKsPath)/../Microsoft.NETCoreSdk.BundledVersions.props" />
   <!-- Regenerate only native .NET apphost launchers; keep the managed assemblies from the tested payload. -->
   <UsingTask TaskName="Microsoft.NET.Build.Tasks.CreateAppHost"
              AssemblyFile="$(MSBuildSDKsPath)/Microsoft.NET.Sdk/tools/net10.0/Microsoft.NET.Build.Tasks.dll" />
@@ -8,7 +9,20 @@
     <AppHost Include="App/ParserHost/QuickLook.Next.ParserHost.exe" RuntimePath="../../Runtime" Gui="true" />
     <AppHost Include="App/RasterHost/QuickLook.Next.RasterHost.exe" RuntimePath="../../Runtime" Gui="true" />
   </ItemGroup>
-  <Target Name="Build">
+  <Target Name="ResolveInstallerAppHost">
+    <!-- The bundled runtime can be a different patch than the SDK's apphost pack. -->
+    <ItemGroup>
+      <InstallerAppHostPack Include="@(KnownAppHostPack->WithMetadataValue('TargetFramework', 'net10.0'))"
+                            Condition="'%(KnownAppHostPack.Identity)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+    <Error Condition="'@(InstallerAppHostPack->Count())' != '1'" Text="Could not resolve the .NET SDK's net10.0 apphost pack." />
+    <PropertyGroup>
+      <AppHostTemplate>$(NetCoreTargetingPackRoot)/Microsoft.NETCore.App.Host.win-x64/%(InstallerAppHostPack.AppHostPackVersion)/runtimes/win-x64/native/apphost.exe</AppHostTemplate>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(AppHostTemplate)')" Text="The .NET SDK's win-x64 apphost template is missing: $(AppHostTemplate)" />
+    <Message Importance="high" Text="Installer apphost template: $(AppHostTemplate)" />
+  </Target>
+  <Target Name="Build" DependsOnTargets="ResolveInstallerAppHost">
     <CreateAppHost AppHostSourcePath="$(AppHostTemplate)"
                    AppHostDestinationPath="$(PayloadDir)/%(AppHost.Identity)"
                    AppBinaryName="%(AppHost.Filename).dll"
