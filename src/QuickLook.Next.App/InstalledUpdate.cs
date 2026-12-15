@@ -32,9 +32,10 @@ internal sealed record InstalledUpdateTarget(string Directory, string Language)
     }
 }
 
-internal sealed class StagedInstaller(string path, FileStream verifiedFile) : IDisposable
+internal sealed class StagedInstaller(string path, FileStream verifiedFile, FileStream cacheLease) : IDisposable
 {
     private bool _launched;
+    private bool _disposed;
 
     internal static async Task<StagedInstaller> DownloadAsync(InstallerUpdateAsset asset,
         IProgress<int> progress, CancellationToken cancellationToken)
@@ -47,13 +48,18 @@ internal sealed class StagedInstaller(string path, FileStream verifiedFile) : ID
         Directory.CreateDirectory(cache);
         if ((File.GetAttributes(cache) & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Update cache cannot be a reparse point.");
-        CleanAbandonedDownloads(cache);
-        string path = Path.Combine(cache, $"setup-{Guid.NewGuid():N}.exe");
+        // One owned slot, with no directory scan. Serialize cleanup and staging even when
+        // a settings window closes and its cancelled download is still settling.
+        string path = Path.Combine(cache, "pending-update.exe");
+        var lease = new FileStream(Path.Combine(cache, "pending-update.lock"), FileMode.OpenOrCreate,
+            FileAccess.ReadWrite, FileShare.None);
         FileStream? verified = null;
         bool created = false;
         bool complete = false;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Delete(path);
             await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
             {
                 created = true;
@@ -68,7 +74,7 @@ internal sealed class StagedInstaller(string path, FileStream verifiedFile) : ID
                 throw new InvalidDataException("Staged installer has changed.");
             cancellationToken.ThrowIfCancellationRequested();
             complete = true;
-            return new StagedInstaller(path, verified);
+            return new StagedInstaller(path, verified, lease);
         }
         finally
         {
@@ -76,12 +82,14 @@ internal sealed class StagedInstaller(string path, FileStream verifiedFile) : ID
             {
                 verified?.Dispose();
                 if (created) TryDelete(path);
+                lease.Dispose();
             }
         }
     }
 
     internal void Launch(InstalledUpdateTarget target)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_launched) throw new InvalidOperationException("Installer already launched.");
         var start = new ProcessStartInfo(path) { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory };
         foreach (string argument in new[] { "/SILENT", "/NORESTART", "/NOCANCEL",
@@ -94,24 +102,14 @@ internal sealed class StagedInstaller(string path, FileStream verifiedFile) : ID
 
     public void Dispose()
     {
-        verifiedFile.Dispose();
-        if (!_launched) TryDelete(path);
-    }
-
-    private static void CleanAbandonedDownloads(string cache)
-    {
+        if (_disposed) return;
+        _disposed = true;
         try
         {
-            foreach (string file in Directory.EnumerateFiles(cache, "setup-*.exe").Take(64))
-            {
-                string name = Path.GetFileNameWithoutExtension(file);
-                if (name.StartsWith("setup-", StringComparison.Ordinal) && Guid.TryParseExact(name.AsSpan(6), "N", out _)
-                    && (File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0
-                    && File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-1))
-                    TryDelete(file);
-            }
+            verifiedFile.Dispose();
+            if (!_launched) TryDelete(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        finally { cacheLease.Dispose(); }
     }
 
     private static void TryDelete(string file)
