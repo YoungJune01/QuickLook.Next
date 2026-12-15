@@ -1,11 +1,11 @@
-# QuickLook Next · YoungJune01 维护版
+# QuickLook Next
 
 [English](README.md) · [下载](https://github.com/YoungJune01/QuickLook.Next/releases) · [致谢](ACKNOWLEDGEMENTS.md)
 
 Windows x64 文件预览工具。在桌面或资源管理器当前标签页选中文件，按 **空格键** 预览。
 
 本版本由 **YoungJune01** 基于上游 `1.0.4` 源码快照独立维护。
-维护版从 **1.1.0** 开始使用独立版本号，托盘提示、预览窗口和关于页均显示维护版标识。
+本仓库从 **1.1.0** 开始使用独立版本号。
 感谢原作者 **SherlockChiang** 开源
 [QuickLook.Next](https://github.com/SherlockChiang/QuickLook.Next)，
 以及所有上游贡献者。本仓库负责自己的源码、发布和更新。

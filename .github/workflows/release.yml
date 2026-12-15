@@ -160,7 +160,7 @@ jobs:
           $notes | Set-Content -LiteralPath artifacts/release-notes.md -Encoding utf8
           gh release create $tag $installer "$installer.sha256" $archive "$archive.sha256" artifacts/update.json `
             --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft `
-            --title "QuickLook Next $env:RELEASE_VERSION (YoungJune01 Edition)" --notes-file artifacts/release-notes.md
+            --title "QuickLook Next $env:RELEASE_VERSION" --notes-file artifacts/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw 'Creating the release draft or uploading assets failed.' }
           gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
           if ($LASTEXITCODE -ne 0) { throw 'Publishing the verified release draft failed.' }

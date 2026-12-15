@@ -95,7 +95,7 @@ try {
         archive = "v$version\$($archive.Name)"; sha256 = $hash
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'current.json') -Encoding utf8
     @"
-QuickLook Next $version - YoungJune01 维护版
+QuickLook Next $version
 
 双击此目录的 Start.cmd 启动当前便携版。先从托盘退出其他 QuickLook 实例。
 此目录集中保存最终 ZIP、校验文件和解压后的软件；v$version 是当前版本目录。
@@ -103,7 +103,7 @@ QuickLook Next $version - YoungJune01 维护版
 原作者：SherlockChiang，感谢原作者及上游贡献者。
 下载与更新：https://github.com/YoungJune01/QuickLook.Next/releases
 
-Run Start.cmd to launch the current YoungJune01 edition. Exit other copies first.
+Run Start.cmd to launch the current version. Exit other copies first.
 Each version keeps its ZIP, checksum and extracted package in its own directory.
 Existing versions and their Data are never overwritten by this storage helper.
 "@ | Set-Content -LiteralPath (Join-Path $output 'README.txt') -Encoding utf8

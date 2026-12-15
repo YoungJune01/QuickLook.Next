@@ -72,6 +72,16 @@ foreach ($locale in $supportedLocales) {
         }
         $map[$key] = $value
     }
+    foreach ($key in @("AppName", "AppBrandText.Text")) {
+        if ($map[$key] -cne "QuickLook Next") {
+            Add-Failure "$locale must use QuickLook Next without a maintainer suffix: $key"
+        }
+    }
+    foreach ($key in @("TrayExit", "WelcomeTitle")) {
+        if ($map[$key] -match 'YoungJune01') {
+            Add-Failure "$locale must not append a maintainer label: $key"
+        }
+    }
     $resourceMaps[$locale] = $map
 }
 

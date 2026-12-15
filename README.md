@@ -1,4 +1,4 @@
-# QuickLook Next · YoungJune01 Edition
+# QuickLook Next
 
 [简体中文](README_CN.md) · [Downloads](https://github.com/YoungJune01/QuickLook.Next/releases) · [Acknowledgements](ACKNOWLEDGEMENTS.md)
 
@@ -12,8 +12,7 @@ all upstream contributors. This repository manages its own source and releases.
 Feature development is currently paused; issues and release maintenance are
 managed here.
 
-The maintained edition starts its own version line at **1.1.0**. The tray tooltip,
-preview window and About page identify the YoungJune01 edition.
+This repository uses its own version numbers starting at **1.1.0**.
 
 ## Download and use
 
