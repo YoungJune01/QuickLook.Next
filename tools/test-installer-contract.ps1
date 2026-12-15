@@ -12,6 +12,11 @@ foreach ($setting in @('AppId={{D45BE135-F979-4357-ACBF-AD0E3E271483}', 'Privile
 if ($setup -match '\[(?:Un)?InstallDelete\]|portable\.mode|\bStart\.(?:cmd|ps1)\b|\{userstartup\}|flag[s]?:[^\r\n]*runhidden') {
     throw 'Setup must not delete application data, deploy portable launchers, or enable auto-start.'
 }
+if ($setup -notmatch '(?m)^Filename: [^\r\n]+Flags: nowait skipifnotsilent runasoriginaluser; Check: IsAppUpdate\r?$' -or
+    $setup -notmatch 'WizardSilent and \(UpdateProcessId > 0\)' -or
+    $setup -notmatch 'PrepareToInstall[\s\S]*OpenUpdateProcess\(\$00100000, False, UpdateProcessId\)[\s\S]*WaitForUpdateProcess\(ProcessHandle, 20000\)') {
+    throw 'App-initiated Setup must wait for app shutdown and only relaunch after an opted-in silent update.'
+}
 $pack = Get-Content -LiteralPath (Join-Path $Root 'tools/pack-installer.ps1') -Raw
 if ($pack -notmatch 'manifest\.files[\s\S]*Copy-Item[\s\S]*Get-FileHash[\s\S]*InstalledAppHosts\.proj[\s\S]*& \$compiler[\s\S]*SHA256') {
     throw 'Installer must verify its runtime-inclusive payload, generate the launchers, and write a checksum.'

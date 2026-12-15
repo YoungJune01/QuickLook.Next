@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$PackageDirectory,
     [Parameter(Mandatory = $true)][string]$Repository,
-    [Parameter(Mandatory = $true)][string]$OutputPath
+    [Parameter(Mandatory = $true)][string]$OutputPath,
+    [string]$InstallerPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,6 +46,25 @@ $metadata = [ordered]@{
     downloadUrl = "$expectedUrl/releases/download/v$version/$name"
     file = $name
     sha256 = $hash
+}
+if ($InstallerPath) {
+    $installer = Get-Item -LiteralPath $InstallerPath
+    $installerName = "QuickLook.Next-Setup-$version-win-x64.exe"
+    if ($installer -isnot [IO.FileInfo] -or $installer.Name -cne $installerName -or
+        $installer.Length -le 0 -or $installer.Length -gt 256MB) {
+        throw 'Installer name or size does not match the update contract.'
+    }
+    $installerHash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $installerChecksum = (Get-Content -LiteralPath "$($installer.FullName).sha256" -Raw).Trim()
+    if ($installerChecksum -cne "$installerHash  $installerName") {
+        throw 'Installer checksum is inconsistent.'
+    }
+    $metadata.installer = [ordered]@{
+        downloadUrl = "$expectedUrl/releases/download/v$version/$installerName"
+        file = $installerName
+        sha256 = $installerHash
+        size = $installer.Length
+    }
 }
 $output = [IO.Path]::GetFullPath($OutputPath)
 New-Item -ItemType Directory -Path (Split-Path $output -Parent) -Force | Out-Null

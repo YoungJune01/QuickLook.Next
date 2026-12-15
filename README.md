@@ -26,8 +26,10 @@ default to the existing folder and can close the running copy when you confirm t
 prompt. Your settings are preserved. Uninstall from Windows Settings → Apps.
 
 QuickLook Next checks GitHub for updates shortly after startup and daily while
-running. You can also check in Settings → About. The app only notifies you;
-it does not download or install anything automatically.
+running. In Settings → About, choose **Download update**, then **Restart and
+install** once the download is verified. Setup upgrades in the existing folder
+and reopens the app. Neither step starts without your confirmation. Portable
+copies continue to use the release page.
 
 ### Portable edition
 

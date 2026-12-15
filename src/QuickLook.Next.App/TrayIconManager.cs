@@ -13,6 +13,7 @@ internal sealed class TrayIconManager
     private readonly Action<string> _setStatus;
 
     private bool _trayIconAdded;
+    private bool _openSettingsOnBalloonClick;
     private WndProcDelegate? _wndProc;
     private nint _oldWndProc;
     private nint _trayIconHandle;
@@ -53,6 +54,7 @@ internal sealed class TrayIconManager
             var data = CreateNotifyIconData();
             Shell_NotifyIcon(NIM_DELETE, ref data);
             _trayIconAdded = false;
+            _openSettingsOnBalloonClick = false;
         }
 
         ReleaseTrayIconHandle();
@@ -68,7 +70,7 @@ internal sealed class TrayIconManager
         Shell_NotifyIcon(NIM_MODIFY, ref data);
     }
 
-    public void ShowBalloon(string title, string message, bool informational = false)
+    public void ShowBalloon(string title, string message, bool informational = false, bool openSettingsOnClick = false)
     {
         if (!_trayIconAdded)
             return;
@@ -78,7 +80,7 @@ internal sealed class TrayIconManager
         data.szInfoTitle = title;
         data.szInfo = message;
         data.dwInfoFlags = informational ? NIIF_INFO : NIIF_WARNING;
-        Shell_NotifyIcon(NIM_MODIFY, ref data);
+        _openSettingsOnBalloonClick = Shell_NotifyIcon(NIM_MODIFY, ref data) && openSettingsOnClick;
     }
 
     private NOTIFYICONDATA CreateNotifyIconData()
@@ -154,6 +156,11 @@ internal sealed class TrayIconManager
         {
             if (lParam == WM_LBUTTONDBLCLK)
                 _showSettings();
+            else if (lParam == NIN_BALLOONUSERCLICK && _openSettingsOnBalloonClick)
+            {
+                _openSettingsOnBalloonClick = false;
+                _showSettings();
+            }
             else if (lParam == WM_RBUTTONUP)
                 _ = ShowTrayMenuAsync();
             return nint.Zero;
@@ -292,6 +299,7 @@ internal sealed class TrayIconManager
     private const uint NIIF_INFO = 0x00000001;
     private const uint NIIF_WARNING = 0x00000002;
     private const uint WM_APP = 0x8000;
+    private const uint NIN_BALLOONUSERCLICK = 0x0405;
     private const uint WM_TRAYICON = WM_APP + 101;
     private const uint WM_NULL = 0x0000;
     private const uint LR_LOADFROMFILE = 0x00000010;

@@ -250,6 +250,19 @@
   </data>
   <data name="UpdateTrayMessageFormat" xml:space="preserve"><value>版本 {0} 已發佈。請開啟「設定 → 關於」前往下載。</value></data>
   <data name="UpdateWindowsRequiredFormat" xml:space="preserve"><value>版本 {0} 需要 Windows 組建 {1} 或更新版本。</value></data>
+  <data name="UpdateDownloadOfferFormat" xml:space="preserve"><value>發現新版本 {0}，目前版本為 {1}。要下載更新嗎？</value></data>
+  <data name="UpdateDownloadAction" xml:space="preserve"><value>下載更新</value></data>
+  <data name="UpdateCancelDownload" xml:space="preserve"><value>取消下載</value></data>
+  <data name="UpdateDownloadingTitle" xml:space="preserve"><value>正在下載更新</value></data>
+  <data name="UpdateDownloadProgressFormat" xml:space="preserve"><value>下載進度：{0:P0}</value></data>
+  <data name="UpdateReadyTitle" xml:space="preserve"><value>更新已就緒</value></data>
+  <data name="UpdateReadyMessage" xml:space="preserve"><value>下載與驗證已完成。確認後將結束 QuickLook Next、安裝更新並重新開啟。</value></data>
+  <data name="UpdateRestartAction" xml:space="preserve"><value>重新啟動並安裝</value></data>
+  <data name="UpdateCancelledMessage" xml:space="preserve"><value>下載已取消，您可以稍後重試。</value></data>
+  <data name="UpdateDownloadFailedTitle" xml:space="preserve"><value>無法下載更新</value></data>
+  <data name="UpdateDownloadFailedMessage" xml:space="preserve"><value>下載或驗證失敗。請重試，或開啟發佈頁面下載。</value></data>
+  <data name="UpdateInstallFailedTitle" xml:space="preserve"><value>無法啟動安裝程式</value></data>
+  <data name="UpdateInstallFailedMessage" xml:space="preserve"><value>QuickLook Next 仍在執行。請重試，或開啟發佈頁面下載。</value></data>
   <data name="UpdateAvailableTitle" xml:space="preserve">
     <value>有可用更新</value>
   </data>

@@ -82,10 +82,11 @@ jobs:
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          ./tools/test-installer-smoke.ps1 -InstallerPath "artifacts/QuickLook.Next-Setup-$env:RELEASE_VERSION-win-x64.exe"
+          $installer = "artifacts/QuickLook.Next-Setup-$env:RELEASE_VERSION-win-x64.exe"
+          ./tools/test-installer-smoke.ps1 -InstallerPath $installer
           # Keep the existing portable schema so already-distributed clients can still detect the new release.
           ./tools/new-portable-update-metadata.ps1 -PackageDirectory "artifacts/QuickLook.Next-$env:RELEASE_VERSION-portable-win-x64" `
-            -Repository $env:GITHUB_REPOSITORY -OutputPath artifacts/update.json
+            -Repository $env:GITHUB_REPOSITORY -OutputPath artifacts/update.json -InstallerPath $installer
 
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
@@ -121,6 +122,11 @@ jobs:
           foreach ($asset in @($installer, $archive)) {
             $name = [IO.Path]::GetFileName($asset)
             $hash = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($asset -eq $installer) {
+              $installerName = $name
+              $installerHash = $hash
+              $installerSize = (Get-Item -LiteralPath $installer).Length
+            }
             if ((Get-Content -LiteralPath "$asset.sha256" -Raw).Trim() -cne "$hash  $name") {
               throw "Checksum mismatch for $name."
             }
@@ -132,6 +138,11 @@ jobs:
               $metadata.sha256 -cne $hash -or $metadata.file -cne $name -or
               $metadata.downloadUrl -cne "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$name") {
             throw 'Downloaded update metadata does not match the release.'
+          }
+          if ($metadata.installer.file -cne $installerName -or $metadata.installer.sha256 -cne $installerHash -or
+              $metadata.installer.size -ne $installerSize -or $installerSize -le 0 -or $installerSize -gt 256MB -or
+              $metadata.installer.downloadUrl -cne "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$installerName") {
+            throw 'Downloaded update metadata does not match the verified Setup EXE.'
           }
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -153,7 +164,7 @@ jobs:
           $notes = @'
           Windows x64 安装版：运行 Setup.exe，选择语言和安装目录；覆盖升级时可按提示自动关闭正在运行的旧版。
           便携版：下载 ZIP，完整解压后运行 Start.cmd；更新时先退出旧版，将旧版 Data 复制到新目录。
-          应用通过 GitHub 检查更新，不会自动下载或安装。
+          安装版通过 GitHub 检查更新，可在设置里确认下载，再确认重启并安装。便携版请在发布页下载。
 
           Independently maintained by YoungJune01. Thanks to SherlockChiang and upstream contributors.
           '@

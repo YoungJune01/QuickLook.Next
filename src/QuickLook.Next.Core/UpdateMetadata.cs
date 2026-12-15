@@ -8,6 +8,8 @@ public sealed record UpdateMetadata(
     int MinimumWindowsBuild,
     DateTimeOffset PublishedAt)
 {
+    public InstallerUpdateAsset? Installer { get; init; }
+
     public string ReleasePageUrl => $"{ProjectRepository.ReleasesUrl}/tag/v{VersionText}";
 
     public bool SupportsWindowsBuild(int build) => build >= MinimumWindowsBuild;
@@ -18,7 +20,8 @@ public sealed record UpdateMetadata(
         {
             return ParseDocument(utf8);
         }
-        catch (JsonException ex)
+        // JsonDocument also reports malformed string encodings during deferred access.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             throw new FormatException("Invalid update metadata JSON.", ex);
         }
@@ -54,7 +57,18 @@ public sealed record UpdateMetadata(
             || uri.Scheme != Uri.UriSchemeHttps
             || !downloadUrl.Equals($"{ProjectRepository.DownloadPrefix}{tag}/{file}", StringComparison.Ordinal))
             throw new FormatException("Invalid update metadata.");
-        return new UpdateMetadata(version!, versionText, minimumWindowsBuild, publishedAt);
+        InstallerUpdateAsset? installer = null;
+        if (root.TryGetProperty("installer", out JsonElement asset))
+        {
+            if (asset.ValueKind != JsonValueKind.Object
+                || !asset.TryGetProperty("size", out JsonElement size) || size.ValueKind != JsonValueKind.Number
+                || !size.TryGetInt64(out long length))
+                throw new FormatException("Invalid installer metadata.");
+            installer = InstallerUpdateAsset.Parse(tag, versionText,
+                RequiredString(asset, "file", 180), RequiredString(asset, "downloadUrl", 512),
+                RequiredString(asset, "sha256", 64), length);
+        }
+        return new UpdateMetadata(version!, versionText, minimumWindowsBuild, publishedAt) { Installer = installer };
     }
 
     private static string RequiredString(JsonElement root, string name, int maxLength)

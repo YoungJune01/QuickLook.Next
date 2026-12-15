@@ -4707,7 +4707,8 @@ public sealed partial class MainWindow : Window
                 ResolveAppIconPath,
                 _windows.SettingsChanged,
                 () => _native.LastHookFailure ?? _native.HookStatus,
-                RetryNativeHook);
+                RetryNativeHook,
+                ExitApp);
             if (_availableUpdate is not null)
                 _settingsWindow.ShowAvailableUpdate(_availableUpdate);
             _settingsWindow.Closed += (_, _) =>
@@ -4724,7 +4725,7 @@ public sealed partial class MainWindow : Window
         _availableUpdate = metadata;
         _settingsWindow?.ShowAvailableUpdate(metadata);
         _trayIcon?.ShowBalloon(UiStrings.UpdateAvailableTitle,
-            UiStrings.Format(UiStrings.UpdateTrayMessageFormat, metadata.VersionText), informational: true);
+            UiStrings.Format(UiStrings.UpdateTrayMessageFormat, metadata.VersionText), informational: true, openSettingsOnClick: true);
     }
 
     private bool RetryNativeHook()

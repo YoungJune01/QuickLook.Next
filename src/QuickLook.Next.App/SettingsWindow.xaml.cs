@@ -23,22 +23,21 @@ public sealed partial class SettingsWindow : Window
     private bool _initializing = true;
     private bool _resizePending;
     private bool _diagnosticsBusy;
-    private bool _updateCheckBusy;
-    private string? _updateReleaseUrl;
     private bool _closed;
-    private CancellationTokenSource? _updateCheckCts;
     private bool _autoStartBusy = true;
 
     public SettingsWindow(
         Func<string> resolveIconPath,
         Action settingsChanged,
         Func<NativeHookStatus?> getHookStatus,
-        Func<bool> retryHook)
+        Func<bool> retryHook,
+        Action exitForUpdate)
     {
         _resolveIconPath = resolveIconPath;
         _settingsChanged = settingsChanged;
         _getHookStatus = getHookStatus;
         _retryHook = retryHook;
+        _exitForUpdate = exitForUpdate;
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
@@ -51,7 +50,7 @@ public sealed partial class SettingsWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
-            _updateCheckCts?.Cancel();
+            CloseUpdates();
         };
 
         AutoStartToggle.IsEnabled = false;
@@ -408,88 +407,6 @@ public sealed partial class SettingsWindow : Window
         RetryHookButton.Visibility = status?.State is NativeHookState.Ready or NativeHookState.Degraded
             ? Visibility.Collapsed
             : Visibility.Visible;
-    }
-
-    internal void ShowAvailableUpdate(UpdateMetadata metadata)
-    {
-        if (_closed || _updateCheckBusy) return;
-        SetAvailableUpdate(metadata);
-        QueueResizeToContent();
-    }
-
-    private void SetAvailableUpdate(UpdateMetadata metadata)
-    {
-        _updateReleaseUrl = metadata.ReleasePageUrl;
-        UpdateInfo.Severity = InfoBarSeverity.Informational;
-        UpdateInfo.Title = UiStrings.UpdateAvailableTitle;
-        UpdateInfo.Message = UiStrings.Format(UiStrings.UpdateAvailableMessageFormat, metadata.VersionText, ApplicationVersion.Current);
-        UpdateInfo.IsOpen = true;
-    }
-
-    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
-    {
-        if (_updateCheckBusy || _closed) return;
-        _updateCheckBusy = true;
-        using var cancellation = new CancellationTokenSource();
-        _updateCheckCts = cancellation;
-        CheckUpdatesButton.IsEnabled = false;
-        CheckUpdatesButtonText.Text = UiStrings.SettingsCheckingForUpdates;
-        UpdateInfo.IsOpen = false;
-        _updateReleaseUrl = null;
-        try
-        {
-            UpdateMetadata metadata = await UpdateChecker.CheckAsync(cancellation.Token);
-            if (_closed) return;
-            if (!ReleaseVersion.TryParse(ApplicationVersion.Current, out ReleaseVersion? installed))
-                throw new FormatException("Invalid installed version.");
-            int comparison = installed!.CompareTo(metadata.Version);
-            UpdateInfo.Severity = InfoBarSeverity.Success;
-            if (comparison < 0)
-            {
-                if (metadata.SupportsWindowsBuild(Environment.OSVersion.Version.Build))
-                    SetAvailableUpdate(metadata);
-                else
-                {
-                    UpdateInfo.Severity = InfoBarSeverity.Warning;
-                    UpdateInfo.Title = UiStrings.UpdateAvailableTitle;
-                    UpdateInfo.Message = UiStrings.Format(UiStrings.UpdateWindowsRequiredFormat, metadata.VersionText, metadata.MinimumWindowsBuild);
-                }
-            }
-            else if (comparison == 0)
-            {
-                UpdateInfo.Title = UiStrings.UpdateUpToDateTitle;
-                UpdateInfo.Message = UiStrings.UpdateUpToDateMessage;
-            }
-            else
-            {
-                UpdateInfo.Title = UiStrings.UpdateNewerBuildTitle;
-                UpdateInfo.Message = UiStrings.UpdateNewerBuildMessage;
-            }
-            UpdateInfo.IsOpen = true;
-        }
-        catch (OperationCanceledException) when (_closed)
-        {
-        }
-        catch (Exception ex) when (UpdateChecker.IsCheckFailure(ex))
-        {
-            DiagLog.Write("Settings", "update check failed: " + ex.GetType().Name);
-            if (_closed) return;
-            UpdateInfo.Severity = InfoBarSeverity.Error;
-            UpdateInfo.Title = UiStrings.UpdateCheckFailedTitle;
-            UpdateInfo.Message = UiStrings.UpdateCheckFailedMessage;
-            UpdateInfo.IsOpen = true;
-        }
-        finally
-        {
-            _updateCheckBusy = false;
-            _updateCheckCts = null;
-            if (!_closed)
-            {
-                CheckUpdatesButton.IsEnabled = true;
-                CheckUpdatesButtonText.Text = UiStrings.SettingsCheckForUpdates;
-                QueueResizeToContent();
-            }
-        }
     }
 
     private async void OnCreateDiagnosticsClick(object sender, RoutedEventArgs e)

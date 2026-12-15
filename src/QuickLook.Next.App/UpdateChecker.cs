@@ -13,7 +13,7 @@ internal static class UpdateChecker
     public static async Task<UpdateMetadata> CheckAsync(CancellationToken cancellationToken)
     {
         using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        return await CheckAsync(client, TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+        return await CheckAsync(client, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
     }
 
     internal static async Task<UpdateMetadata> CheckAsync(

@@ -15,9 +15,15 @@ $hash = (Get-FileHash -LiteralPath "$package.zip" -Algorithm SHA256).Hash.ToLowe
 $name = [IO.Path]::GetFileName("$package.zip")
 "$hash  $name" | Set-Content -LiteralPath "$package.zip.sha256" -Encoding ascii
 
-function Invoke-Fixture([string]$Repository = 'YoungJune01/QuickLook.Next') {
+$installerName = "QuickLook.Next-Setup-$version-win-x64.exe"
+$installer = Join-Path $fixture $installerName
+[IO.File]::WriteAllText($installer, 'synthetic installer bytes')
+$installerHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+"$installerHash  $installerName" | Set-Content -LiteralPath "$installer.sha256" -Encoding ascii
+
+function Invoke-Fixture([string]$Repository = 'YoungJune01/QuickLook.Next', [string]$InstallerPath) {
     & (Join-Path $PSScriptRoot 'new-portable-update-metadata.ps1') `
-        -PackageDirectory $package -Repository $Repository -OutputPath $output
+        -PackageDirectory $package -Repository $Repository -OutputPath $output -InstallerPath $InstallerPath
 }
 
 function Assert-Rejected([scriptblock]$Action, [string]$Reason) {
@@ -35,6 +41,19 @@ try {
         throw 'Valid portable metadata lost its version, checksum, or pinned repository.'
     }
     Remove-Item -LiteralPath $output
+    if ($result.PSObject.Properties.Name -contains 'installer') { throw 'A legacy feed unexpectedly contains an installer.' }
+    Invoke-Fixture -InstallerPath $installer
+    $result = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
+    if ($result.file -cne $name -or $result.sha256 -cne $hash -or
+        $result.installer.file -cne $installerName -or $result.installer.sha256 -cne $installerHash -or
+        $result.installer.size -ne (Get-Item -LiteralPath $installer).Length -or
+        $result.installer.downloadUrl -cne "https://github.com/YoungJune01/QuickLook.Next/releases/download/v$version/$installerName") {
+        throw 'Installer metadata did not match the Setup asset or broke the legacy feed.'
+    }
+    Remove-Item -LiteralPath $output
+    [IO.File]::WriteAllText($installer, 'tampered installer')
+    Assert-Rejected { Invoke-Fixture -InstallerPath $installer } 'a tampered installer'
+    Assert-Rejected { Invoke-Fixture -InstallerPath "$package.zip" } 'an installer with the wrong name'
     Assert-Rejected { Invoke-Fixture 'SherlockChiang/QuickLook.Next' } 'the upstream repository'
     Assert-Rejected { Invoke-Fixture 'YoungJune01/QuickLook.Next/../other' } 'a repository path suffix'
     foreach ($field in @('version', 'sourceCommit', 'sourceWorktreeDirty')) {
@@ -52,7 +71,7 @@ try {
     $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8
     [IO.File]::WriteAllText("$package.zip", 'tampered archive')
     Assert-Rejected { Invoke-Fixture } 'a tampered archive'
-    Write-Host 'Portable update metadata: valid feed and seven rejection scenarios passed.'
+    Write-Host 'Update metadata: legacy feed, installer asset, and rejection scenarios passed.'
 }
 finally {
     $resolved = [IO.Path]::GetFullPath($fixture)

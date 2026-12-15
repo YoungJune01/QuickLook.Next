@@ -218,7 +218,11 @@
                                 </Button>
                             </StackPanel>
                             <InfoBar x:Name="UpdateInfo" IsOpen="False" IsClosable="True"
-                                     AutomationProperties.LiveSetting="Polite" />
+                                     AutomationProperties.LiveSetting="Polite">
+                                <InfoBar.ActionButton>
+                                    <Button x:Name="UpdateActionButton" Click="OnUpdateActionClick" Visibility="Collapsed" />
+                                </InfoBar.ActionButton>
+                            </InfoBar>
                             <StackPanel Spacing="6">
                                 <TextBlock x:Name="HookStatusTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <TextBlock x:Name="HookStatusText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />

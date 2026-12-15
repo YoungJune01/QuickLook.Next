@@ -31,6 +31,8 @@ foreach ($rule in @(
     'test-nuget-vulnerabilities\.ps1[\s\S]*cargo install cargo-audit --version 0\.22\.2 --locked --force[\s\S]*cargo audit --file native/Cargo\.lock[\s\S]*tools/release\.ps1',
     'install-inno-compiler\.ps1[\s\S]*INNO_ISCC=',
     'tools/release\.ps1[\s\S]*test-installer-smoke\.ps1[\s\S]*new-portable-update-metadata\.ps1',
+    'new-portable-update-metadata\.ps1[\s\S]*?-InstallerPath \$installer',
+    'Get-FileHash[\s\S]*metadata\.installer\.sha256[\s\S]*metadata\.installer\.size[\s\S]*metadata\.installer\.downloadUrl[\s\S]*gh release create',
     'actions/upload-artifact@[a-f0-9]{40}[\s\S]*if-no-files-found: error',
     'actions/download-artifact@[a-f0-9]{40}[\s\S]*Get-FileHash[\s\S]*metadata\.sha256[\s\S]*gh release create',
     'gh release create[^\r\n]*update\.json[\s\S]*--draft[\s\S]*LASTEXITCODE[\s\S]*gh release edit[^\r\n]*--draft=false --latest'

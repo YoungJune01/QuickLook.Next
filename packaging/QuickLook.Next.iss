@@ -44,3 +44,49 @@ Name: "{userprograms}\QuickLook Next"; Filename: "{app}\App\QuickLook.Next.App.e
 
 [Run]
 Filename: "{app}\App\QuickLook.Next.App.exe"; WorkingDir: "{app}\App"; Description: "{cm:LaunchProgram,QuickLook Next}"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\App\QuickLook.Next.App.exe"; WorkingDir: "{app}\App"; Flags: nowait skipifnotsilent runasoriginaluser; Check: IsAppUpdate
+
+[CustomMessages]
+en.UpdateWaitFailed=QuickLook Next did not exit in time. Exit the app and run Setup again.
+zhCN.UpdateWaitFailed=QuickLook Next 未能及时退出。请退出程序后重新运行安装包。
+
+[Code]
+function OpenUpdateProcess(Access: LongWord; Inherit: Boolean; ProcessId: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForUpdateProcess(Handle: THandle; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseUpdateHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function UpdateProcessId: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:QUICKLOOKUPDATEPID|0}'), 0);
+end;
+
+function IsAppUpdate: Boolean;
+begin
+  Result := WizardSilent and (UpdateProcessId > 0);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ProcessHandle: THandle;
+begin
+  Result := '';
+  if not IsAppUpdate then Exit;
+
+  { SYNCHRONIZE only. Wait for the App's normal shutdown before replacing its files. }
+  ProcessHandle := OpenUpdateProcess($00100000, False, UpdateProcessId);
+  if ProcessHandle = 0 then
+  begin
+    { ERROR_INVALID_PARAMETER: the process has already exited. }
+    if DLLGetLastError <> 87 then Result := CustomMessage('UpdateWaitFailed');
+    Exit;
+  end;
+  try
+    if WaitForUpdateProcess(ProcessHandle, 20000) <> 0 then
+      Result := CustomMessage('UpdateWaitFailed');
+  finally
+    CloseUpdateHandle(ProcessHandle);
+  end;
+end;

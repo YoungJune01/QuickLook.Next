@@ -84,6 +84,21 @@ public sealed class UpdateMetadataTests
     public void Invalid_documents_use_the_callers_format_failure_contract(string json)
         => Assert.Throws<FormatException>(() => UpdateMetadata.Parse(Encoding.UTF8.GetBytes(json)));
 
+    [Theory]
+    [InlineData(@"\uD800")]
+    [InlineData(@"\uDC00")]
+    public void Invalid_unicode_in_a_feed_string_is_a_format_failure(string invalidValue)
+        => Assert.Throws<FormatException>(() => UpdateMetadata.Parse(
+            Encoding.UTF8.GetBytes(ValidJson.Replace("stable", invalidValue))));
+
+    [Fact]
+    public void Invalid_utf8_in_a_feed_string_is_a_format_failure()
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(ValidJson);
+        bytes[ValidJson.IndexOf("stable", StringComparison.Ordinal)] = 0xFF;
+        Assert.Throws<FormatException>(() => UpdateMetadata.Parse(bytes));
+    }
+
     [Fact]
     public void Every_required_field_rejects_missing_null_and_wrong_types_as_format_failures()
     {
