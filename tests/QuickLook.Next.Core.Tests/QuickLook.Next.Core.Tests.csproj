@@ -28,6 +28,10 @@
              Link="AppModel\DispatcherHeartbeat.cs" />
     <Compile Include="..\..\src\QuickLook.Next.App\UpdateChecker.cs"
              Link="AppModel\UpdateChecker.cs" />
+    <Compile Include="..\..\src\QuickLook.Next.App\ExternalPreviewProtocol.cs"
+             Link="AppModel\ExternalPreviewProtocol.cs" />
+    <Compile Include="..\..\src\QuickLook.Next.App\ExternalPreviewServer.cs"
+             Link="AppModel\ExternalPreviewServer.cs" />
     <Compile Include="..\..\src\QuickLook.Next.App\PreviewSession.cs"
              Link="AppModel\PreviewSession.cs" />
     <Compile Include="..\..\src\QuickLook.Next.App\ImageDisplayRefreshState.cs"

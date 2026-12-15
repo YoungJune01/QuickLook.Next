@@ -179,7 +179,7 @@
   <data name="PreviewUnpin" xml:space="preserve"><value>Unpin this preview</value></data>
   <data name="PreviewAlwaysOnTop" xml:space="preserve"><value>Keep this window on top</value></data>
   <data name="PreviewDisableAlwaysOnTop" xml:space="preserve"><value>Stop keeping this window on top</value></data>
-  <data name="PreviewWindowLimitMessage" xml:space="preserve"><value>All three preview windows are pinned. Close one or unpin it before previewing another file.</value></data>
+  <data name="PreviewWindowLimitMessage" xml:space="preserve"><value>All three preview windows are in use. Close a preview window before previewing another file.</value></data>
   <data name="SettingsCloseOnFocusLoss" xml:space="preserve"><value>Close preview when focus moves away</value></data>
   <data name="SettingsCloseOnFocusLossDescription" xml:space="preserve"><value>Hide unpinned previews after another app becomes active. Settings and QuickLook Next dialogs do not close them.</value></data>
   <data name="SettingsLanguage" xml:space="preserve"><value>Language</value></data>

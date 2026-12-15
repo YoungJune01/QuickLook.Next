@@ -51,7 +51,7 @@
   <data name="PreviewUnpin" xml:space="preserve"><value>取消固定此预览</value></data>
   <data name="PreviewAlwaysOnTop" xml:space="preserve"><value>将此窗口置顶</value></data>
   <data name="PreviewDisableAlwaysOnTop" xml:space="preserve"><value>取消此窗口置顶</value></data>
-  <data name="PreviewWindowLimitMessage" xml:space="preserve"><value>三个预览窗口均已固定。请先关闭一个窗口或取消固定，再预览其他文件。</value></data>
+  <data name="PreviewWindowLimitMessage" xml:space="preserve"><value>三个预览窗口均已使用。请先关闭一个预览窗口，再预览其他文件。</value></data>
   <data name="SettingsCloseOnFocusLoss" xml:space="preserve"><value>焦点移开时关闭预览</value></data>
   <data name="SettingsCloseOnFocusLossDescription" xml:space="preserve"><value>其他应用获得焦点后隐藏未固定的预览；QuickLook Next 的设置和对话框不会触发关闭。</value></data>
   <data name="SettingsLanguage" xml:space="preserve"><value>语言</value></data>

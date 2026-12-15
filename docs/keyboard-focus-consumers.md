@@ -91,6 +91,16 @@ so new keys can be added against the same contract instead of reverse-engineerin
   `src/QuickLook.Next.App/PreviewWindowManager.cs` and `PreviewWindowRoutingPolicy.cs`.
 - Pin/topmost options: `PreviewWindowOptions` in `PreviewWindowPolicy.cs` (window session only).
 
+## External preview source
+
+External v1 Toggle and Switch requests do not activate the preview or move
+content focus, leaving the sending file manager able to continue selection
+navigation. A passively shown window has not lost focus until it has actually
+been activated; subsequent real focus loss follows the existing opt-in setting
+and pinned/modal/owned-window guards. Explorer selection, Escape and zoom
+routing exclude external-owned slots. Local navigation retains external
+ownership; closing resets it. See [ADR-0008](adr/0008-external-preview-ipc.md).
+
 ## Multiple preview windows
 
 The App keeps at most three reusable HWND slots on one UI thread, with one native hook/callback,

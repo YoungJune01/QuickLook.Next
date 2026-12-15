@@ -202,8 +202,16 @@ $manager = Read-RequiredFile "src/QuickLook.Next.App/PreviewWindowManager.cs"
 $routing = Read-RequiredFile "src/QuickLook.Next.App/PreviewWindowRoutingPolicy.cs"
 $settings = Read-RequiredFile "src/QuickLook.Next.App/AppSettings.cs"
 Require-Pattern $routing 'MaximumWindows = 3' "The preview pool must stay bounded to three windows."
-Require-Pattern $routing 'SelectTarget\(slots, allowForegroundPinned: false\)[\s\S]*StringComparison\.OrdinalIgnoreCase\) \? Ignore : reusable' `
+Require-Pattern $routing 'SelectTarget\(slots, allowForegroundPinned: false, explorerOnly: true\)[\s\S]*StringComparison\.OrdinalIgnoreCase\) \? Ignore : reusable' `
     "Explorer Space must ignore the current ordinary background file and reuse its window for a different file."
+Require-Pattern $routing '!slot\.Active \|\| slot\.Pinned \|\| !slot\.External' `
+    "External requests must select only active unpinned external slots."
+Require-Pattern $routing 'request\.Action == ExternalPreviewAction\.Switch\)[\s\S]*?return new\(Ignore, ExternalPreviewOperation\.Ignore\)' `
+    "External Switch must not allocate a preview."
+Require-Pattern $manager 'DispatchExternalAsync[\s\S]*?_inputEpoch\.IsCurrent\(epoch\)[\s\S]*?RouteExternal' `
+    "Queued external work must be invalidated by slot lifecycle changes."
+Require-Pattern $mainWindow 'ReceiveExternalRequestAsync[\s\S]*?PreviewNavigationSource\.ExternalOpen[\s\S]*?PreviewNavigationSource\.ExternalSwitch' `
+    "External requests must enter the shared lifecycle with distinct navigation sources."
 Require-Pattern $manager 'slots\[target\]\.Pinned[\s\S]*ActivateExistingPreview[\s\S]*else[\s\S]*new NativeIntent\(PreviewIntent\.Switch' `
     "An ordinary background preview may change file only through the non-activating Switch path."
 Require-Pattern $manager '_windows\.Count >= PreviewWindowRoutingPolicy\.MaximumWindows' `

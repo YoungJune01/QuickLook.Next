@@ -6,6 +6,24 @@ commands, launch/rollback locations, and source history are in
 [implementation-todo.md](implementation-todo.md). Detailed upstream release and
 completed-task evidence remains at local Git commit `54302d0`.
 
+## External preview IPC: 2026-12-11
+
+The App now accepts one-way, bounded current-user external Toggle and Switch
+requests on the v1 SID/session-scoped named pipe. It keeps external and Explorer
+preview ownership separate within the existing three-slot pool, and a cold
+`--external-preview` launch suppresses the welcome window without marking the
+first run complete. See [ADR-0008](adr/0008-external-preview-ipc.md) for the wire
+contract, lifecycle, startup and test boundaries. No parser/host ABI or
+packaging changes are required. Actual desktop focus and external-client
+integration remain separate acceptance checks.
+
+Verification: pinned win-x64 native MSBuild, Rust format, and managed Release
+build passed (zero warnings/errors). The final serialized managed run passed
+652 tests (Core 515, ParserHost 52, RasterHost 72, ShellBroker 13). An earlier
+RasterHost SVG test failed once, then passed in isolation and on the full rerun.
+Focused window-routing/focus and localization guards, full architecture
+`-SkipDist`, and `git diff --check` passed.
+
 ## GitHub maintenance preparation: 2026-11-15
 
 The independently maintained repository and update source are configured as
